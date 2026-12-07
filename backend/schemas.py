@@ -3,11 +3,15 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, PlainSerializer, StringConstraints, model_validator
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.+-]+$")]
-Number = Annotated[Decimal, Field(allow_inf_nan=False, max_digits=10, decimal_places=6)]
+Number = Annotated[
+    Decimal,
+    Field(allow_inf_nan=False, max_digits=10, decimal_places=6),
+    PlainSerializer(lambda value: format(value, "f"), return_type=str, when_used="json"),
+]
 
 
 class Model(BaseModel):

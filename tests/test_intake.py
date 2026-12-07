@@ -81,10 +81,14 @@ def test_pdf_candidates_review_and_js_verifier(tmp_path):
         {**rows[0], "conditions": "unknown"},
     ):
         assert client.post(target + "/review", json={**reviewed, "records": [invalid]}).status_code == 422
+    # Reviewer input may use exponents. The unchanged JS engine expects plain decimal text.
+    reviewed["records"][0] = {**rows[0], "unit": "mV",
+                              "voltage": {"minimum": "17e2", "maximum": "55e2"}}
     outcome = client.post(target + "/review", json=reviewed)
     assert outcome.status_code == 200, outcome.text
     assert client.post(target + "/review", json=reviewed).status_code == 409
     approved = client.get(target + "/approved").json()
+    assert approved["records"][0]["voltage"] == {"minimum": "1700", "maximum": "5500"}
     artifact = tmp_path / "approved.json"
     artifact.write_text(json.dumps(approved))
     for temperature, expected in [("25", "pass"), ("85", "fail"), ("unknown", "unknown")]:
@@ -106,8 +110,8 @@ def test_image_human_review_and_existing_graph(tmp_path):
     assert intake["candidates"]["records"] == []
     evidence = {"page": 1, "region": BOX}
     records = [
-        {"kind": "rail", "id": "VDD", "label": "Rail", "voltage": {"minimum": "1.71", "maximum": "1.89"},
-         "nominal": "1.8", "unit": "V", "evidence": evidence},
+        {"kind": "rail", "id": "VDD", "label": "Rail", "voltage": {"minimum": "171e1", "maximum": "189e1"},
+         "nominal": "18e2", "unit": "mV", "evidence": evidence},
         {"kind": "component", "id": "U1", "part": "TMP117", "label": "Sensor", "pins": ["V+"],
          "evidence": evidence},
         {"kind": "edge", "id": "E1", "source": "VDD", "target": "U1", "pin": "V+", "evidence": evidence},
@@ -122,16 +126,18 @@ def test_image_human_review_and_existing_graph(tmp_path):
         res = client.post(target + "/review", json=review_payload([*records[:2], bad_edge]))
         assert res.status_code == 422, res.text
     for rail in [
-        {**records[0], "nominal": "2.0"},
-        {**records[0], "nominal": "1.8001"},
+        {**records[0], "nominal": "2000"},
+        {**records[0], "nominal": "1.8001", "unit": "V",
+         "voltage": {"minimum": "1.71", "maximum": "1.89"}},
         {**records[0], "unit": None},
-        {**records[0], "voltage": {"minimum": None, "maximum": "1.8"}, "nominal": "2.0"},
+        {**records[0], "voltage": {"minimum": None, "maximum": "1800"}, "nominal": "2000"},
     ]:
         res = client.post(target + "/review", json=review_payload([rail, *records[1:]]))
         assert res.status_code == 422, res.text
         assert client.get(target + "/approved").status_code == 409
     outcome = client.post(target + "/review", json=review_payload(records))
     assert outcome.status_code == 200, outcome.text
+    assert outcome.json()["records"][0]["nominal"] == "1800"
     artifact = tmp_path / "approved.json"
     artifact.write_text(outcome.text)
     output = subprocess.check_output([
