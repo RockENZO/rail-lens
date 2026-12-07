@@ -24,3 +24,34 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install uv==0.11.3
       - run: uv run --locked python -m pytest -q
+  workbench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      RAIL_LENS_TEST_DATABASE_URL: postgresql://rail:rail-local@127.0.0.1:55432/rail
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: python -m pip install uv==0.11.3
+      - run: docker compose -p rail-lens-ci up -d --wait db
+      - run: uv run --locked python -m pytest -q
+      - run: npm ci --prefix ui
+      - run: npm run --prefix ui build
+      - run: npm exec --prefix ui -- playwright install --with-deps chromium
+      - name: Verify original PDF and run the browser workflow
+        run: |
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          curl --fail --retry 3 --location https://www.ti.com/lit/ds/symlink/tmp116.pdf -o "$tmpdir/tmp116.pdf"
+          echo "93cd03c207c2871918ef9341a4baf189e2c0ea9a795673a7011e367c4e75c1c0  $tmpdir/tmp116.pdf" | sha256sum --check
+          uv run --locked python scripts/test-workbench-browser.py "$tmpdir/tmp116.pdf"
+      - name: Stop the isolated test database
+        if: always()
+        run: docker compose -p rail-lens-ci down --volumes

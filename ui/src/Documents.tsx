@@ -1,10 +1,10 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {api,message,post,upload} from './api';
-import type {Candidate,DocumentRow,Evidence,ListRow,Mode} from './api';
+import type {Candidate,Citation,DocumentRow,Evidence,ListRow,Mode} from './api';
 
-type Props = {documents:ListRow[]; selected:string; initialPage?:number; mode:Mode; reload:()=>Promise<void>; select:(id:string)=>void};
-export function Documents({documents,selected,initialPage,mode,reload,select}:Props) {
+type Props = {documents:ListRow[]; selected:string; citation?:Citation; mode:Mode; reload:()=>Promise<void>; select:(id:string)=>void};
+export function Documents({documents,selected,citation,mode,reload,select}:Props) {
   const [document,setDocument] = useState<DocumentRow>();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -59,7 +59,7 @@ export function Documents({documents,selected,initialPage,mode,reload,select}:Pr
       </nav>
     </aside>
     <section className="panel document">
-      {document?.id === selected ? <DocumentDetails key={document.id+"-"+initialPage} initialPage={initialPage} document={document}
+      {document?.id === selected ? <DocumentDetails key={document.id+"-"+JSON.stringify(citation)} citation={citation} document={document}
         approved={next => {setDocument(next); void reload().catch(error => setError(message(error)));}} /> :
         <div className="empty"><h2>Review source evidence</h2><p>Upload a datasheet or power diagram, or choose a source in the library.</p></div>}
     </section>
@@ -88,20 +88,20 @@ function EvidenceView({id,total,evidence,onPage,page}:{
   </div>;
 }
 
-function DocumentDetails({document,initialPage,approved}:{document:DocumentRow; initialPage?:number; approved:(next:DocumentRow)=>void}) {
+function DocumentDetails({document,citation,approved}:{document:DocumentRow; citation?:Citation; approved:(next:DocumentRow)=>void}) {
   if (!document.intake) return <div className="empty">
     <h2>{document.filename}</h2>
     <p role="status">{document.status === 'failed' ? document.error : 'Intake ' + document.status + '…'}</p>
   </div>;
   return <ReviewForm key={document.id+'-'+(document.packet ? 'approved' : 'pending')}
-    document={document} initialPage={initialPage} approved={approved} />;
+    document={document} citation={citation} approved={approved} />;
 }
 
-function ReviewForm({document,initialPage,approved}:{document:DocumentRow; initialPage?:number; approved:(next:DocumentRow)=>void}) {
+function ReviewForm({document,citation,approved}:{document:DocumentRow; citation?:Citation; approved:(next:DocumentRow)=>void}) {
   const intake = document.intake!;
   const records = document.packet?.records ?? intake.candidates.records;
-  const [page,setPage] = useState(initialPage ?? records[0]?.evidence.page ?? 1);
-  const [selected,setSelected] = useState(records.find(record=>record.evidence.page===initialPage)?.id ?? records[0]?.id);
+  const [page,setPage] = useState(citation?.page ?? records[0]?.evidence.page ?? 1);
+  const [selected,setSelected] = useState(citation ? undefined : records[0]?.id);
   const [text,setText] = useState(() => JSON.stringify(records,null,2));
   const [revision,setRevision] = useState(document.packet?.source.revision ?? intake.source.revision ?? '');
   const [busy,setBusy] = useState(false);
@@ -135,13 +135,13 @@ function ReviewForm({document,initialPage,approved}:{document:DocumentRow; initi
         <p key={warning}>{warning}</p>)}
     </details>}
     <div className="review-grid">
-      <EvidenceView id={document.id} total={intake.pages.length} page={page} onPage={setPage} evidence={current?.evidence} />
+      <EvidenceView id={document.id} total={intake.pages.length} page={page} onPage={setPage} evidence={current?.evidence ?? citation} />
       <div>
         <label>Evidence record<select value={selected||''} onChange={event => {
           const value = records.find(candidate => candidate.id===event.target.value);
           if (value) {setSelected(value.id);setPage(value.evidence.page);}
         }}>
-          {records.length===0 && <option value="">No extraction candidates</option>}
+          {!selected && <option value="">{citation ? 'Cited region' : 'No extraction candidates'}</option>}
           {records.map(row => <option key={row.id} value={row.id}>{row.kind} · {row.id}</option>)}
         </select></label>
         <form onSubmit={review} className="stack">

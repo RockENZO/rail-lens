@@ -39,10 +39,10 @@ def hash_vector(text: str) -> list[float]:
     return vector if any(vector) else [1.0, *vector[1:]]
 
 
-def embeddings(texts: list[str], model: str) -> list[list[float]]:
+def embeddings(texts: list[str], model: str, timeout: int = 60) -> list[list[float]]:
     if model == "offline-hash-v1":
         return [hash_vector(text) for text in texts]
-    response = ollama("/api/embed", {"model": model, "input": texts, "truncate": False})
+    response = ollama("/api/embed", {"model": model, "input": texts, "truncate": False}, timeout=timeout)
     rows = response.get("embeddings")
     if not isinstance(rows, list) or len(rows) != len(texts) or any(
         not isinstance(row, list) or not 1 <= len(row) <= 4096 or
@@ -77,10 +77,17 @@ def chunks_for(intake) -> Iterable[Chunk]:
                 "right": max(block.region.right for block in group), "bottom": max(block.region.bottom for block in group),
             }
             yield Chunk(page.number, box, prefix + "\n".join(block.text for block in group)[:2500])
-    for record in intake.candidates.records:
-        evidence = record.evidence
-        text = " ".join(str(item) for item in record.model_dump(exclude={"evidence"}).values() if item is not None)
-        yield Chunk(evidence.page, evidence.region.model_dump() if evidence.region else None, prefix + text[:2500])
+
+def reviewed_chunks(approval):
+    for row in approval.records:
+        evidence = row.evidence
+        fields = row.model_dump(mode="json", exclude={"evidence", "uncertainties"})
+        subject = "recommended supply voltage" if row.kind == "spec" else row.kind
+        text = f"{approval.source.filename} {approval.source.revision} {subject} "
+        text += json.dumps(fields, ensure_ascii=False)
+        if evidence.excerpt:
+            text += "\n" + evidence.excerpt
+        yield Chunk(evidence.page, evidence.region.model_dump() if evidence.region else None, text[:2500])
 
 
 def embedding_model(mode: str) -> str:

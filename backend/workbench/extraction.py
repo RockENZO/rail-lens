@@ -15,6 +15,7 @@ from .retrieval import ModelError, chunks_for, embedding_model, embeddings
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "demo/diagram.json"
+MAX_WORKBENCH_FILE = 12 * 1024 * 1024
 LOGGER = logging.getLogger(__name__)
 NUM = r"(\d+(?:\.\d+)?)"
 LAYOUTS = {
@@ -88,11 +89,11 @@ def process_job(store, job):
     if mode == "ollama" and not model_name:
         store.fail(job, "Configure RAIL_LENS_OLLAMA_MODEL before selecting local AI.")
         return
-    extractor = OllamaExtractor(model_name) if mode == "ollama" else OfflineExtractor(job["sha256"])
+    extractor = OllamaExtractor(model_name, bounded_vision=True) if mode == "ollama" else OfflineExtractor(job["sha256"])
     try:
         intake = build_intake(job["content"], job["filename"],
                               HttpUrl(job["public_url"]) if job["public_url"] else None,
-                              job["supplied_revision"], job["focus_page"], extractor, job["id"])
+                              job["supplied_revision"], job["focus_page"], extractor, job["id"], max_file=MAX_WORKBENCH_FILE)
     except HTTPException as error:
         store.fail(job, str(error.detail))
         return

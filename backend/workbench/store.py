@@ -6,7 +6,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .retrieval import ModelError, embedding_model, embeddings, rrf
+from .retrieval import ModelError, embedding_model, embeddings, reviewed_chunks, rrf
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 CHUNK_COLUMNS = "c.document_id,c.ordinal,c.page,c.region,c.body,d.filename,r.revision"
@@ -46,7 +46,7 @@ class Store:
     def document(self, id):
         with self.connect() as db:
             return db.execute(
-                """SELECT d.id,d.filename,d.status,d.error,d.intake,d.attempts,r.packet
+                """SELECT d.id,d.filename,d.status,d.error,d.intake,d.attempts,d.mode,r.packet
                    FROM documents d LEFT JOIN reviews r ON r.document_id=d.id WHERE d.id=%s""", (id,)
             ).fetchone()
 
@@ -95,8 +95,18 @@ class Store:
                      for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))],
                 )
 
-    def save_review(self, id, approval):
+    def save_review(self, id, approval, mode):
         packet = approval.model_dump(mode="json")
+        chunks = list(reviewed_chunks(approval))
+        model = embedding_model(mode)
+        warning = None
+        vectors = []
+        if model:
+            try:
+                vectors = embeddings([chunk.text for chunk in chunks], model, timeout=12)
+            except ModelError:
+                warning = "Review saved. Approved records are searchable by keywords while embeddings are unavailable."
+        vectors.extend([None] * (len(chunks) - len(vectors)))
         with self.connect() as db:
             result = db.execute(
                 """INSERT INTO reviews(document_id,revision,packet) VALUES (%s,%s,%s)
@@ -104,6 +114,16 @@ class Store:
             )
             if not result.rowcount:
                 return False
+            with db.cursor() as cursor:
+                cursor.executemany(
+                    """INSERT INTO chunks(document_id,ordinal,page,region,body,embedding,embedding_model)
+                       VALUES(%s,%s,%s,%s,%s,%s::vector,%s)""",
+                    [(id, -i - 1, chunk.page, Jsonb(chunk.region), chunk.text,
+                      json.dumps(vector) if vector else None, model)
+                     for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))],
+                )
+            if warning:
+                db.execute("UPDATE documents SET error=concat_ws(' ', error, %s) WHERE id=%s", (warning, id))
             for record in packet["records"]:
                 db.execute(
                     """INSERT INTO engineering_records(document_id,record_id,kind,part,pin,body)
@@ -143,7 +163,7 @@ class Store:
             lexical = db.execute(
                 f"""SELECT {CHUNK_COLUMNS} {joins} {where}
                    AND (c.lexical @@ plainto_tsquery('simple', %s) OR strpos(lower(c.body),lower(%s))>0)
-                   ORDER BY ts_rank_cd(c.lexical,plainto_tsquery('simple',%s)) DESC,c.document_id,c.ordinal
+                   ORDER BY ts_rank_cd(c.lexical,plainto_tsquery('simple',%s)) DESC,(c.ordinal<0) DESC,c.document_id,c.ordinal
                    LIMIT %s""", (*params, query, query, query, size * 3),
             ).fetchall()
             semantic = []

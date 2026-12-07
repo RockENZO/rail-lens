@@ -87,7 +87,7 @@ def choose_offline(question):
 def structured_model(model, contract, instruction, payload):
     body = ollama("/api/chat", {
         "model": model, "stream": False, "think": False, "format": contract.model_json_schema(),
-        "options": {"temperature": 0, "num_predict": 256},
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 256},
         "messages": [{"role": "system", "content": instruction},
                      {"role": "user", "content": json.dumps(payload)}],
     })
@@ -190,6 +190,18 @@ def answer(store, board, request: Question, measurements: list[dict]):
         ],
         "generate_review_report": lambda: {"format": "json", "board_id": request.board_id},
     }
+    scope = {"board_id": request.board_id, "rail": request.rail}
+    arguments = {
+        "search_documents": {"query": request.part or request.question, "mode": request.mode,
+                             "revision": request.revision},
+        "lookup_component_spec": {"part": request.part, "pin": request.pin, "revision": request.revision},
+        "trace_upstream": scope,
+        "trace_downstream": scope,
+        "verify_voltage": {**scope, "measurement_id": request.measurement_id, "revision": request.revision},
+        "analyse_measurements": {**scope, "measurement_ids": [row["id"] for row in measurements[:12]],
+                                 "revision": request.revision},
+        "generate_review_report": {"board_id": request.board_id, "format": "json"},
+    }
     for name in dict.fromkeys((*names, "generate_review_report")):
         t0 = perf_counter()
         output, error = None, None
@@ -205,9 +217,11 @@ def answer(store, board, request: Question, measurements: list[dict]):
             refs.append({"document_id": request.board_id, "revision": board["source"]["revision"]})
         if name == "verify_voltage" and output:
             refs.extend(row["evidence"] for row in output["results"] if row.get("evidence"))
+        if name == "verify_voltage" and sample and sample.get("source_sha256"):
+            refs.append({"type": "measurement_log", "sha256": sample["source_sha256"], "sample_id": sample["id"]})
         if name == "lookup_component_spec" and output:
             refs.extend({"document_id": row["document_id"], **row["body"]["evidence"]} for row in output)
-        trace.append({"tool": name, "arguments": request.model_dump(mode="json"), "output": output,
+        trace.append({"tool": name, "arguments": arguments[name], "output": output,
                       "error": error, "duration_ms": round(1000 * (perf_counter() - t0), 2), "sources": refs})
     sections = summary(trace)
     order = list(sections)

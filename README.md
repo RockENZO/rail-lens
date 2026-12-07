@@ -28,3 +28,9 @@ The board and readings are illustrative. The datasheet ranges are manually trans
 ## Local document intake
 
 Phase 2.1 adds a local FastAPI intake for public PDFs and PNG/JPEG diagrams, a pluggable extraction adapter, and explicit human review before an approved JSON export reaches the verifier. The hosted example board runs in the browser. See the [document intake walkthrough and architecture](docs/document-intake.md) for setup, verification results, and design questions.
+
+## Persistent local engineering workbench
+
+The React workbench integrates document upload and evidence review, PostgreSQL/pgvector, topology, bench measurements, grounded troubleshooting, and report export. It runs locally alongside the original static demo.
+
+[Run the workbench](docs/workbench.md) · [Architecture](docs/architecture-workbench.md) · [Roadmap](docs/roadmap.md) · [Evaluation](docs/evaluation.md) · [Interview learning guide](docs/learning-guide.md)

@@ -1,0 +1,135 @@
+import os
+from pathlib import Path
+from time import monotonic, sleep
+from uuid import uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+from backend.workbench.api import create_workbench, parse_measurements
+from backend.workbench.retrieval import ModelError, hash_vector, rrf
+from test_intake import sample_pdf
+
+
+def test_csv_validation_and_rank_fusion():
+    for value, unit in [("3", "A"), ("1.0001", "V")]:
+        with pytest.raises(ValueError):
+            parse_measurements(f"rail,voltage,unit,ambient_c,label\nVDD,{value},{unit},20,Invalid\n".encode())
+    assert hash_vector("TMP116 V+") == hash_vector("tmp116 v+")
+    assert any(hash_vector("!"))
+    a, b = [{"document_id": key, "ordinal": 0} for key in ("a", "b")]
+    assert rrf([[a, b], [b]], 2)[0]["document_id"] == "b"
+
+
+@pytest.fixture
+def dsn():
+    base = os.getenv("RAIL_LENS_TEST_DATABASE_URL")
+    if not base:
+        pytest.skip("Set RAIL_LENS_TEST_DATABASE_URL to run the PostgreSQL workflow")
+    namespace = "test_" + uuid4().hex
+    with psycopg.connect(base, autocommit=True) as db:
+        db.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
+        db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(namespace)))
+        try:
+            yield make_conninfo(base, options=f"-csearch_path={namespace},public")
+        finally:
+            db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(namespace)))
+
+
+def wait_document(client, id):
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        current = client.get("/api/documents/" + id).json()
+        if current["status"] in {"ready", "failed"}:
+            return current
+        sleep(.1)
+    pytest.fail("Intake did not finish")
+
+
+def intake(client, filename, payload, params):
+    response = client.post("/api/documents", files={"file": (filename, payload)}, data=params)
+    assert response.status_code == 202, response.text
+    id = response.json()["id"]
+    row = wait_document(client, id)
+    assert row["status"] == "ready", row["error"]
+    assert client.get(f"/api/documents/{id}/source").content == payload
+    return id, row["intake"]
+
+
+def review(client, id, revision, records):
+    return client.post(f"/api/documents/{id}/review", json={
+        "reviewer": "QA", "revision": revision, "records": records,
+    })
+
+
+def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
+    pdf = bytes(sample_pdf())
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as client:
+        assert client.get("/api/health").json()["vector"]
+        assert client.post("/api/documents", files={"file": ("bad.pdf", b"none")}).status_code == 415
+        corrupt = client.post("/api/documents", files={"file": ("bad.pdf", b"%PDF-invalid")}).json()["id"]
+        assert wait_document(client, corrupt)["status"] == "failed"
+        assert client.post("/api/documents", files={"file": ("bad.png", b"x")},
+                           headers={"Origin": "https://elsewhere.example"}).status_code == 403
+        diagram = Path("demo/board.png").read_bytes()
+        board, diagram_intake = intake(client, "board.png", diagram, {"revision": "test-board"})
+        records = diagram_intake["candidates"]["records"]
+        bad = [*records[:-1], {**records[-1], "target": "unreviewed"}]
+        assert review(client, board, "test-board", bad).status_code == 422
+        # This test only uses graph shape and intentionally leaves the actual TMP116 specification missing.
+        assert review(client, board, "test-board", records).status_code == 200
+
+        source_url = {"public_url": "https://example.org/fixture.pdf"}
+        spec_id, source = intake(client, "tmp117.pdf", pdf, source_url)
+        assert client.get(f"/api/documents/{spec_id}/pages/1").content.startswith(b"\x89PNG")
+        assert review(client, spec_id, "bad-version", source["candidates"]["records"]).status_code == 422
+        assert review(client, spec_id, "SNOSD82D", source["candidates"]["records"]).status_code == 200
+
+        submitted = client.post(f"/api/boards/{board}/measurements/import", files={"file": (
+            "sample.csv", b"rail,voltage,unit,ambient_c,label\nVDD,1.95,V,25,nominal\nVDD,,,25,missing\n",
+        )})
+        assert submitted.status_code == 200, submitted.text
+        sample = submitted.json()["ids"][0]
+        assert client.post(f"/api/boards/{board}/measurements", json={
+            "rail": "VDD", "voltage": "1.9", "unit": "A", "ambient_c": 25, "label": "bad",
+        }).status_code == 422
+
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as client:
+        assert client.get(f"/api/documents/{board}").json()["packet"]
+        assert client.get(f"/api/boards/{board}/measurements").json()[0]["source_sha256"]
+        hit = client.get("/api/search", params={"q": "TMP117", "revision": "SNOSD82D"}).json()["hits"][0]
+        assert hit["document_id"] == spec_id
+        assert client.get("/api/specifications", params={"part": "TMP117", "pin": "V+", "revision": "no-version"}).json() == []
+        assert client.get(f"/api/boards/{board}/trace/VDD", params={"direction": "upstream"}).json()["paths"][-1] == [
+            "VDD", "U0", "VIN"
+        ]
+        request = {"board_id": board, "rail": "VDD", "measurement_id": sample,
+                   "question": "Does the voltage pass, and what is downstream?"}
+        result = client.post("/api/ask", json=request)
+        assert result.status_code == 200, result.text
+        report = result.json()
+        assert any("TMP116 · V+: UNKNOWN" in item["text"] for item in report["answer"])
+        assert client.get(f"/api/reports/{report['id']}").json()["trace"]
+
+        # Two different source revisions are explicitly selected, never silently merged.
+        first, second = [
+            intake(client, f"board-spec-{revision}.png", diagram,
+                   {"revision": revision, "public_url": "https://example.org/original-fixture.png"})[0]
+            for revision in ("fixture-A", "fixture-B")
+        ]
+        fixture_spec = {**source["candidates"]["records"][0], "part": "TMP116"}
+        assert review(client, first, "fixture-A", [fixture_spec]).status_code == 200
+        assert review(client, second, "fixture-B", [fixture_spec]).status_code == 200
+        assert client.post("/api/verify", json=request).json()["blockers"][0]["reason"].startswith("Conflicting")
+        assert client.post("/api/verify", json={**request, "revision": "fixture-A"}).json()["results"][1]["status"] == "pass"
+
+        monkeypatch.setenv("RAIL_LENS_CHAT_MODEL", "fixture-unavailable")
+        def timeout(*_args, **_kwargs):
+            raise ModelError("Model timed out")
+        monkeypatch.setattr("backend.workbench.copilot.ollama", timeout)
+        fallback = client.post("/api/ask", json={**request, "mode": "ollama"}).json()
+        assert fallback["mode"] == {"planning": "offline", "explanation": "offline"}
+        assert "timed out" in fallback["warnings"][0]

@@ -37,3 +37,7 @@ The sensor shares its supply with the logic buffer. At 1750 mV and 25 °C, both 
 - [Board data](data/board.json) and [referenced datasheet rows](data/specs.csv)
 - [Deterministic engine](src/engine.js) and [browser UI](src/app.js)
 - [Regression tests](test/engine.test.js)
+
+## Persistent workbench
+
+See [workbench architecture](docs/architecture-workbench.md) for original-file storage, retrieval, the model tool boundary, and browser data flow.

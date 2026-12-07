@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api,message} from './api';
-import type {ListRow,Mode} from './api';
+import type {Citation,ListRow,Mode} from './api';
 import {Documents} from './Documents';
 import {Copilot} from './Copilot';
 import './style.css';
@@ -11,7 +11,7 @@ function App(){
   const [mode,setMode]=useState<Mode>('offline');
   const [view,setView]=useState<'documents'|'board'>('documents');
   const [selected,setSelected]=useState('');
-  const [sourcePage,setSourcePage]=useState<number>();
+  const [citation,setCitation]=useState<Citation>();
   const [board,setBoard]=useState('');
   const [error,setError]=useState('');
   const working=documents.some(row=>row.status==='queued'||row.status==='running');
@@ -42,12 +42,12 @@ function App(){
     </nav>
     {error && <p role="alert" className="error">{error}</p>}
     <div hidden={view!=='documents'}>
-      <Documents documents={documents} mode={mode} selected={selected} initialPage={sourcePage}
-        reload={reload} select={id=>{setSourcePage(undefined);setSelected(id);}}/>
+      <Documents documents={documents} mode={mode} selected={selected} citation={citation}
+        reload={reload} select={id=>{setCitation(undefined);setSelected(id);}}/>
     </div>
     <div hidden={view!=='board'}>
       <Copilot documents={documents} mode={mode} boardId={board} selectBoard={setBoard}
-        openEvidence={(id,page)=>{setSelected(id);setSourcePage(page);setView('documents');}}/>
+        openEvidence={source=>{setSelected(source.document_id);setCitation(source);setView('documents');}}/>
     </div>
   </main>;
 }

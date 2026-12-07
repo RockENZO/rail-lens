@@ -30,12 +30,12 @@ class Intake(Model):
 def build_intake(
     payload: bytes, filename: str | None, public_url: HttpUrl | None,
     revision: str | None, focus_page: int | None, extractor: Extractor,
-    document_id: str | None = None,
+    document_id: str | None = None, max_file: int = MAX_FILE,
 ) -> Intake:
     if not payload:
         raise HTTPException(422, "Choose a non-empty document.")
-    if len(payload) > MAX_FILE:
-        raise HTTPException(413, "Maximum document size is 8 MiB.")
+    if len(payload) > max_file:
+        raise HTTPException(413, f"Maximum document size is {max_file // (1024 * 1024)} MiB.")
     if payload.startswith(b"%PDF-"):
         kind: Literal["pdf", "image"] = "pdf"
         loader = extract_pdf

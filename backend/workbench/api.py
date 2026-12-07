@@ -18,13 +18,12 @@ import pypdfium2 as pdfium
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 
-from ..documents import MAX_FILE
-from ..main import Intake, MAX_REQUEST
+from ..main import Intake
 from ..review import approve
 from ..schemas import Label, Review
 from .contracts import Measurement, Mode, Question
 from .copilot import answer, engine, verify
-from .extraction import worker
+from .extraction import MAX_WORKBENCH_FILE, worker
 from .store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +85,7 @@ def create_workbench(dsn: str | None = None):
             length = request.headers.get("content-length", "")
             if not length.isascii() or not length.isdecimal() or len(length) > 10:
                 return JSONResponse({"detail": "A bounded Content-Length is required."}, 411)
-            if int(length) > MAX_REQUEST:
+            if int(length) > MAX_WORKBENCH_FILE + 64 * 1024:
                 return JSONResponse({"detail": "Request exceeds the upload limit."}, 413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -123,9 +122,9 @@ def create_workbench(dsn: str | None = None):
         focus_page: Annotated[int | None, Form(ge=1, le=100)] = None,
         mode: Annotated[Mode, Form()] = "offline",
     ):
-        data = file.file.read(MAX_FILE + 1)
-        if len(data) > MAX_FILE:
-            raise HTTPException(413, "Maximum document size is 8 MiB.")
+        data = file.file.read(MAX_WORKBENCH_FILE + 1)
+        if len(data) > MAX_WORKBENCH_FILE:
+            raise HTTPException(413, "Maximum document size is 12 MiB.")
         upload_kind(data)
         if public_url and (public_url.username or public_url.password):
             raise HTTPException(422, "Remove credentials from the source URL.")
@@ -187,7 +186,7 @@ def create_workbench(dsn: str | None = None):
             approval = approve(intake.source, len(intake.pages), request)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
-        if not store.save_review(id, approval):
+        if not store.save_review(id, approval, row['mode']):
             raise HTTPException(409, "Document was already approved.")
         return approval
 

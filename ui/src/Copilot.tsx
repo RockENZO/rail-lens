@@ -1,12 +1,12 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {api,message,post,upload} from './api';
-import type {DocumentRow,ListRow,Measurement,Mode,Report,ToolAnswer} from './api';
+import type {Citation,DocumentRow,ListRow,Measurement,Mode,Report,ToolAnswer} from './api';
 import {Topology} from './Topology';
 
 export function Copilot({documents,boardId,selectBoard,mode,openEvidence}:{
   documents:ListRow[]; boardId:string; selectBoard:(id:string)=>void; mode:Mode;
-  openEvidence:(id:string,page:number)=>void;
+  openEvidence:(citation:Citation)=>void;
 }) {
   const [board,setBoard]=useState<DocumentRow>();
   const [error,setError]=useState('');
@@ -33,7 +33,7 @@ export function Copilot({documents,boardId,selectBoard,mode,openEvidence}:{
 }
 
 function BoardTools({board,mode,openEvidence}:{
-  board:DocumentRow;mode:Mode;openEvidence:(id:string,page:number)=>void;
+  board:DocumentRow;mode:Mode;openEvidence:(citation:Citation)=>void;
 }) {
   const packet=board.packet!;
   const defaultRail=packet.records.find(row=>row.kind==='rail')!.id;
@@ -181,7 +181,7 @@ function BoardTools({board,mode,openEvidence}:{
       {report.warnings.map(warning=><p role="status" key={warning}>{warning}</p>)}
       <ul>{report.answer.map((row,index)=><li key={index}>{row.text}
         {row.citation && <button className="citation" type="button" onClick={()=>{
-          if(row.citation)openEvidence(row.citation.document_id,row.citation.page);
+          if(row.citation)openEvidence(row.citation);
         }}>Evidence · {row.citation.revision} p. {row.citation.page}</button>}
       </li>)}</ul>
       <details aria-label="Execution trace"><summary>Execution trace</summary>
