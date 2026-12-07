@@ -1,0 +1,40 @@
+:root{color-scheme:dark;--bg:#10181c;--panel:#182327;--border:#34444a;--text:#eaf0ed;--muted:#a8b8ba;--accent:#9cdad0;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+a{color:var(--accent);text-underline-offset:.25em}
+button,input,select{font:inherit}
+[hidden]{display:none!important}
+.shell{width:min(calc(100% - 40px),1100px);margin-inline:auto}
+.top{border-bottom:1px solid var(--border)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:64px}
+.brand,.repo{text-decoration:none}.brand{font-weight:750;color:var(--text);letter-spacing:-.02em}.brand span{color:var(--accent);font-size:1.4rem;vertical-align:middle;margin-right:6px}
+.repo{font-size:.88rem}
+.heading{padding:46px 0 30px}
+.kicker{font:700 .75rem var(--mono);text-transform:uppercase;letter-spacing:.15em;color:var(--accent);margin:0}
+h1{font-size:clamp(2.1rem,5vw,4rem);line-height:1.05;letter-spacing:-.065em;margin:9px 0 13px}
+.heading p:last-child,header p,.check p,footer{color:var(--muted);margin:0}
+.workspace{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(255px,1fr);gap:16px}
+.panel{border:1px solid var(--border);border-radius:16px;background:var(--panel);overflow:hidden}
+.panel header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:19px 21px;border-bottom:1px solid var(--border)}
+h2{font-size:1.15rem;margin:0 0 3px;letter-spacing:-.025em}
+header p{font-size:.89rem}.panel-tag{font: .7rem var(--mono);color:var(--muted);padding:5px 7px;border:1px solid var(--border);border-radius:5px;white-space:nowrap}
+.diagram{position:relative;background-color:#141e22;background-image:radial-gradient(#42545a 1px,transparent 1px);background-size:16px 16px;padding:20px 14px}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#nodes{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto);justify-items:center;gap:17px 8px}
+.node{display:flex;flex-direction:column;align-items:flex-start;min-width:0;width:min(100%,195px);text-align:left;padding:8px 12px;border:1px solid #51666e;border-radius:9px;color:var(--text);background:#1a292d;font-size:.88rem}
+.node-id,.node-detail,.trace ul,.evidence{font: .76rem/1.4 var(--mono)}.node-id{color:var(--accent)}.node-detail{color:var(--muted)} .node strong{line-height:1.25}
+.node.rail{cursor:pointer}.node.rail:hover,.node[aria-pressed=true]{border-color:var(--accent);background:#27413e}
+[data-node="VIN"],[data-node="U1"],[data-node="VDD"]{grid-column:1/-1}
+.trace{padding:13px 20px;border-top:1px solid var(--border)}h3{margin:0 0 6px;font-size:.86rem}.trace ul{margin:0;padding-left:16px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 28px}
+.form{padding:20px;display:grid;gap:8px}.form label{font-size:.84rem;font-weight:650;margin-top:8px}.form label:first-child{margin-top:0}
+input,select{width:100%;min-width:0;color:var(--text);background:#101a1e;border:1px solid #53656c;padding:9px 10px;border-radius:7px}
+.voltage{display:grid;grid-template-columns:1fr 74px;gap:7px}
+.download{margin-top:16px;border:0;border-radius:8px;background:var(--accent);color:#142321;font-weight:700;padding:10px;text-align:center;cursor:pointer}
+.download:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #f4dcab;outline-offset:4px}
+.review{grid-column:1/-1}.check{padding:14px 20px;border-top:1px solid var(--border)}.check:first-child{border:0}
+.check-title{display:flex;justify-content:space-between;gap:10px;align-items:start}.check p{font-size:.87rem}.evidence{display:inline-block;margin-top:5px}
+.badge{font:700 .68rem var(--mono);text-transform:uppercase;padding:4px 6px;border-radius:4px}.pass{background:#29483b;color:#bcf4d2}.fail{background:#593438;color:#ffcccd}.unknown{background:#4b442d;color:#ffe3a2}
+#input-error,#load-error{color:#ffcccd;margin:0;font-size:.86rem}
+footer{padding:20px 0 32px;font-size:.82rem}
+@media(max-width:670px){.workspace{grid-template-columns:1fr}.shell{width:calc(100% - 24px)}.heading{padding-top:31px}.panel header{padding:14px}.panel-tag{white-space:normal}}

@@ -1,0 +1,5 @@
+part,port,min,max,unit,tempMinC,tempMaxC,revision,locator,url
+TPS7A20,VIN,1.6,6,V,,,SBVS338H,5.3 Recommended Operating Conditions p. 5,https://www.ti.com/lit/ds/symlink/tps7a20.pdf#page=5
+TMP117,V+,1.8,5.5,V,-55,150,SNOSD82D,6.3 Recommended Operating Conditions p. 5,https://www.ti.com/lit/ds/symlink/tmp117.pdf#page=5
+TMP117,V+,1.7,5.5,V,-55,70,SNOSD82D,6.3 Recommended Operating Conditions p. 5,https://www.ti.com/lit/ds/symlink/tmp117.pdf#page=5
+SN74LVC1G17,VCC,1.65,5.5,V,,,Rev. Y,5.3 Recommended Operating Conditions p. 5,https://www.ti.com/lit/ds/symlink/sn74lvc1g17.pdf#page=5

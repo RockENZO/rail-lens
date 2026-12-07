@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "Field Sensor Board",
+  "source": "Original illustrative power-only topology and design limits. Test readings are synthetic.",
+  "nodes": [
+    {"id":"VIN","label":"Input supply","kind":"rail","nominalMv":5000,"minMv":4750,"maxMv":5250},
+    {"id":"U1","label":"Linear regulator","kind":"component","part":"TPS7A20"},
+    {"id":"VDD","label":"Sensor supply","kind":"rail","nominalMv":1800,"minMv":1710,"maxMv":1890},
+    {"id":"U2","label":"Temperature sensor","kind":"component","part":"TMP117"},
+    {"id":"U3","label":"Logic buffer","kind":"component","part":"SN74LVC1G17"}
+  ],
+  "edges": [
+    {"from":"VIN","to":"U1","port":"VIN"},
+    {"from":"U1","to":"VDD","port":"VOUT"},
+    {"from":"VDD","to":"U2","port":"V+"},
+    {"from":"VDD","to":"U3","port":"VCC"}
+  ]
+}
