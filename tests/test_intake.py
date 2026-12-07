@@ -167,8 +167,16 @@ def test_ollama_adapter_wire_contract(monkeypatch):
             return self
 
         def read(self, _limit):
+            if seen.get("invalid"):
+                return b'{"message":{"content":"invalid JSON"}}'
             return json.dumps({"message": {"content": json.dumps({
-                "records": [model_record, {**model_record, "id": "E2", "evidence": {**evidence, "page": 2}}],
+                "records": [
+                    model_record,
+                    {**model_record, "id": "E2", "evidence": {**evidence, "page": 2}},
+                    {**model_record, "id": "E3", "evidence": {
+                        **evidence, "region": {**BOX, "right": 0.01},
+                    }},
+                ],
             })}}).encode()
 
         def close(self):
@@ -183,4 +191,21 @@ def test_ollama_adapter_wire_contract(monkeypatch):
     candidate = response.json()["candidates"]
     assert [row["id"] for row in candidate["records"]] == ["E1"]
     assert candidate["records"][0]["target"] is None
-    assert candidate["warnings"]
+    assert any("outside the model context" in warning for warning in candidate["warnings"])
+    assert any("region is invalid" in warning for warning in candidate["warnings"])
+
+    response = client.post("/documents", files={"file": ("test.pdf", bytes(sample_pdf()))},
+                           data={"focus_page": "1"})
+    assert response.status_code == 201
+    pdf_message = seen["messages"][1]
+    assert "images" not in pdf_message
+    model_pages = json.loads(pdf_message["content"])
+    assert model_pages[0]["number"] == 1
+    assert len(model_pages[0]["lines"][0][1]) == 4
+    assert model_pages[0]["tables"]
+
+    seen["invalid"] = True
+    response = client.post("/documents", files={"file": ("test.png", sample_image())})
+    assert response.status_code == 201
+    assert response.json()["candidates"]["records"] == []
+    assert "schema validation" in response.json()["candidates"]["warnings"][0]
