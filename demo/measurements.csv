@@ -1,0 +1,4 @@
+rail,voltage,unit,ambient_c,label
+VDD,2.00,V,25,Nominal bench sample
+VDD,1.80,V,25,Droop bench sample
+VDD,,,25,Missing voltage

@@ -95,6 +95,6 @@ def revision_from_headers(document: Document) -> str | None:
     revisions = set()
     for page in document.pages[:1]:
         for text in page.text.splitlines():
-            if match := re.search(r"\b([A-Z]{4,5}\d{2,4}[A-Z])\b.*\bREVISED\b", text):
+            if match := re.search(r"\b([A-Z]{4,5}\d{2,4}[A-Z])\b.*\bREVISED", text):
                 revisions.add(match[1])
     return next(iter(revisions)) if len(revisions) == 1 else None
