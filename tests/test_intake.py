@@ -121,6 +121,15 @@ def test_image_human_review_and_existing_graph(tmp_path):
     ]:
         res = client.post(target + "/review", json=review_payload([*records[:2], bad_edge]))
         assert res.status_code == 422, res.text
+    for rail in [
+        {**records[0], "nominal": "2.0"},
+        {**records[0], "nominal": "1.8001"},
+        {**records[0], "unit": None},
+        {**records[0], "voltage": {"minimum": None, "maximum": "1.8"}, "nominal": "2.0"},
+    ]:
+        res = client.post(target + "/review", json=review_payload([rail, *records[1:]]))
+        assert res.status_code == 422, res.text
+        assert client.get(target + "/approved").status_code == 409
     outcome = client.post(target + "/review", json=review_payload(records))
     assert outcome.status_code == 200, outcome.text
     artifact = tmp_path / "approved.json"
