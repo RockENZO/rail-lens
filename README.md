@@ -24,3 +24,7 @@ npm test
 ```
 
 The board and readings are illustrative. The datasheet ranges are manually transcribed from the manufacturer's public tables, with revision and page citations. No external model, API key or database is required. See [Architecture](ARCHITECTURE.md) for the data flow, trust boundary and design trade-offs.
+
+## Local document intake
+
+Phase 2.1 adds a local FastAPI intake for public PDFs and PNG/JPEG diagrams, a pluggable extraction adapter, and explicit human review before an approved JSON export reaches the verifier. The hosted example board runs in the browser. See the [document intake walkthrough and architecture](docs/document-intake.md) for setup, verification results, and design questions.
