@@ -10,7 +10,7 @@ Identifier = Annotated[str, StringConstraints(min_length=1, max_length=64, patte
 Number = Annotated[
     Decimal,
     Field(allow_inf_nan=False, max_digits=10, decimal_places=6),
-    PlainSerializer(lambda value: format(value, "f"), return_type=str, when_used="json"),
+    PlainSerializer(lambda value: format(value.normalize(), "f"), return_type=str, when_used="json"),
 ]
 
 

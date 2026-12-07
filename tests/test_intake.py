@@ -82,13 +82,20 @@ def test_pdf_candidates_review_and_js_verifier(tmp_path):
     ):
         assert client.post(target + "/review", json={**reviewed, "records": [invalid]}).status_code == 422
     # Reviewer input may use exponents. The unchanged JS engine expects plain decimal text.
-    reviewed["records"][0] = {**rows[0], "unit": "mV",
-                              "voltage": {"minimum": "17e2", "maximum": "55e2"}}
+    reviewed["records"][0] = {
+        **rows[0], "unit": "mV",
+        "voltage": {"minimum": "17e2", "maximum": "55e2"},
+    }
+    reviewed["records"].append({
+        **rows[0], "id": "other-pin", "pin": "TEST", "unit": "mV",
+        "voltage": {"minimum": "0e-1000", "maximum": "1.000000000000"},
+    })
     outcome = client.post(target + "/review", json=reviewed)
     assert outcome.status_code == 200, outcome.text
     assert client.post(target + "/review", json=reviewed).status_code == 409
     approved = client.get(target + "/approved").json()
     assert approved["records"][0]["voltage"] == {"minimum": "1700", "maximum": "5500"}
+    assert approved["records"][-1]["voltage"] == {"minimum": "0", "maximum": "1"}
     artifact = tmp_path / "approved.json"
     artifact.write_text(json.dumps(approved))
     for temperature, expected in [("25", "pass"), ("85", "fail"), ("unknown", "unknown")]:
