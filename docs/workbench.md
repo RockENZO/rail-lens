@@ -39,7 +39,7 @@ uv run --locked uvicorn backend.workbench.api:app --host 127.0.0.1 --port 8765
 
 Select **Local Ollama** before uploading to request model-assisted extraction. The mode at question time controls chat and semantic retrieval. Offline uses a deterministic token-hash vector. When a real embedding model is configured, newly ingested Local Ollama documents receive those vectors. Search only compares compatible vectors. Keyword retrieval remains available for approved material from either mode.
 
-If the model is slow or its response is invalid, the app exposes warnings and the source stays available for manual review when parsing succeeded. Uncertain pin names, unsupported electrical conditions and incomplete nominal or design windows require particular care. A block diagram supplies dependency relationships, and traced downstream nodes represent potential impact. Confirmed faults need measurements or additional evidence.
+Uploads accept PDFs, PNG and JPEG up to 12 MiB, with at most 100 PDF pages. If the model is slow or its response is invalid, the app exposes warnings and the source stays available for manual review when parsing succeeded. Uncertain pin names, unsupported electrical conditions and incomplete nominal or design windows require particular care. A block diagram supplies dependency relationships, and traced downstream nodes represent potential impact. Confirmed faults need measurements or additional evidence.
 
 ## Verification
 

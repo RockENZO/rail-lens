@@ -134,6 +134,11 @@ def run_corpus(client, directory, mode):
                                revision="live-diagram-1", mode="ollama")
         result["diagram_live"] = score_diagram(annotation["diagram"], live["candidates"]["records"])
         result["diagram_live"]["warnings"] = live["candidates"]["warnings"]
+        result["diagram_live"]["topology_fields"] = [
+            {key: value for key, value in item.items()
+             if key in {"id", "kind", "label", "part", "pins", "source", "target", "pin", "uncertainties"}}
+            for item in live["candidates"]["records"]
+        ]
         # Evaluate retrieval after correction against the original labels. Score extraction before correction.
         review(client, live_id, {**live, "candidates": intake["candidates"]})
         search = client.get("/api/search", params={"q": "TMP116 sensor", "mode": "ollama",

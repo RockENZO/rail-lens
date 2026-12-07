@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from time import monotonic, sleep
@@ -9,7 +10,9 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from backend.schemas import Extraction
 from backend.workbench.api import create_workbench, parse_measurements
+from backend.workbench.extraction import resolve_edge_references
 from backend.workbench.retrieval import ModelError, hash_vector, rrf
 from test_intake import sample_pdf
 
@@ -22,6 +25,19 @@ def test_csv_validation_and_rank_fusion():
     assert any(hash_vector("!"))
     a, b = [{"document_id": key, "ordinal": 0} for key in ("a", "b")]
     assert rrf([[a, b], [b]], 2)[0]["document_id"] == "b"
+
+
+def test_vision_alias_resolution_retains_ambiguity():
+    data = json.loads(Path("demo/diagram.json").read_text())["extraction"]["records"]
+    rail = next(row for row in data if row["id"] == "VDD")
+    rail["id"] = "rail_A"
+    extraction = Extraction.model_validate({"records": data})
+    resolved = {row.id: row for row in resolve_edge_references(extraction).records}
+    assert resolved["E3"].source == "rail_A"
+    ambiguous = Extraction.model_validate({"records": [*data, {**rail, "id": "rail_B"}]})
+    unresolved = {row.id: row for row in resolve_edge_references(ambiguous).records}
+    assert unresolved["E3"].source is None
+    assert unresolved["E3"].uncertainties
 
 
 @pytest.fixture

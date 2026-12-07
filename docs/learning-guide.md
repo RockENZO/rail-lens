@@ -4,6 +4,11 @@ Use one pass/fail/unknown walkthrough as the thread connecting the modules. The 
 
 ## 1. Document ingestion, extraction and review
 
+~~~mermaid
+flowchart LR
+  Upload --> Fingerprint --> Pages --> Candidates --> Approval
+~~~
+
 [Parser](../backend/documents.py), [source contracts](../backend/schemas.py), [vision adapter](../backend/adapters.py), [template adapters](../backend/workbench/extraction.py), [review](../backend/review.py)
 
 File bytes → fingerprint → page or image geometry → candidates → reviewer approval. Hashing is linear in file size. Template detection is linear in parsed lines after layout analysis. PDF table detection cost depends on graphical density, and model time depends on context and output. Schema checks are separate from factual validation of a source region. PDFium lazily renders selected pages under a pixel ceiling. The trade-off is that scanned documents or unusual page geometries can need manual transcription. Tests include actual public rows, malformed input, graph correction and a schema-valid model response with wrong electrical identifiers.
@@ -17,6 +22,15 @@ File bytes → fingerprint → page or image geometry → candidates → reviewe
 **Live coding exercise.** Given two adjacent text boxes and a split row, return the union box and a parsed row only if the units and min/max columns are unambiguous. Test swapped coordinates and a missing column.
 
 ## 2. Durable knowledge and hybrid retrieval
+
+~~~mermaid
+flowchart LR
+  Job --> Chunks --> Lexical
+  Chunks --> Embeddings
+  Lexical --> RRF
+  Embeddings --> RRF
+  Review --> ExactLookup
+~~~
 
 [Schema](../backend/workbench/schema.sql), [store](../backend/workbench/store.py), [embeddings and RRF](../backend/workbench/retrieval.py)
 
@@ -32,6 +46,13 @@ Original bytes → durable job claim → page chunks → exact relational or hyb
 
 ## 3. Power graph and numerical checks
 
+~~~mermaid
+flowchart LR
+  Board --> Adjacency --> BFS
+  Measurement --> Millivolts --> Compare
+  ExactSpec --> Compare
+~~~
+
 [Graph and verifier](../src/engine.js), [approved specification bridge](../src/reviewed-inputs.js), [workbench tools](../scripts/engineering-tools.mjs)
 
 Approved records → adjacency and reverse adjacency indexes → shortest paths and direct-load checks. BFS is O(V+E) for the reachable graph, with added time and space proportional to the materialized path lengths. Indexed part/pin lookup avoids scanning all reviewed specifications while applicable rows still need local filtering. Exact millivolt conversion avoids a floating-point comparison around voltage boundaries. There is no inference of a downstream voltage across a regulator. Tests exercise cycles, inclusive bounds, missing and conflicting sources, and upstream and downstream direction.
@@ -46,6 +67,14 @@ Approved records → adjacency and reverse adjacency indexes → shortest paths 
 
 ## 4. Controlled copilot and browser experience
 
+~~~mermaid
+flowchart LR
+  Browser --> Question
+  Question --> ToolPlan --> Tools
+  Tools --> Evidence --> Report
+  Report --> Browser
+~~~
+
 [Copilot orchestration](../backend/workbench/copilot.py), [tool contracts](../backend/workbench/contracts.py), [review UI](../ui/src/Documents.tsx), [board UI](../ui/src/Copilot.tsx)
 
 Question and selected context → structured tool plan → deterministic tools → typed explanation → cited answer and export. Plan size and measurement batch size are bounded. User-entered and stored identifiers scope operations. The model cannot supply new measurements. Typed explanation deliberately limits free-form prose in exchange for grounded claims. Slow model calls and subprocess starts dominate the small local service. Browser coverage includes invalid edge correction, focusable topology, a server restart, three verification outcomes and a citation that returns to the evidence page.
@@ -59,6 +88,13 @@ Question and selected context → structured tool plan → deterministic tools �
 **Live coding exercise.** Given a typed plan with three known tools and one invalid tool, validate the plan, execute accepted requests only against an approved board, and render a structured error for the invalid item.
 
 ## 5. Evaluation and reliability
+
+~~~mermaid
+flowchart LR
+  PublicSources --> Run
+  GoldLabels --> Scorer
+  Run --> Scorer --> StageMetrics
+~~~
 
 [Gold annotations](../evaluation/annotations.json), [evaluation runner](../scripts/evaluate_workbench.py), [API regressions](../tests/test_workbench.py), [browser acceptance](../ui/e2e/workbench.spec.ts)
 

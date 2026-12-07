@@ -29,6 +29,19 @@ The offline diagram fixture starts with labeled candidates and exercises plumbin
 
 The first retrieval run returned one relevant page in two queries, at rank 3, and missed the other at six results. Indexing reviewer-approved records alongside original page text fixed both observed cases. These same two cases were used during the fix. The repository records the final [offline result JSON](../evaluation/offline-results.json).
 
+## Local model results
+
+The [live result JSON](../evaluation/live-results.json) records a local run with Qwen 3.8 27B MLX for image extraction and structured chat, and EmbeddingGemma for embeddings. Numeric verification used the same approved data and deterministic engine as the offline run.
+
+| Check | Observed result |
+| --- | --- |
+| Live tool planning and explanation | All three questions used the real model for both steps. All three chose the required operations and returned the expected result and source citation. |
+| Live diagram candidates | 2 of 2 labeled components and 3 of 3 labeled pins were found, with 4 component predictions and 5 pin predictions total. All four node regions hit their reference points. |
+| Live directed edges | 0 of 3 fully correct before review. The model found the three endpoint pairs, but classified both rails as components and supplied no literal edge pin bindings. Unique aliases can be normalized, while missing pins require a human correction. |
+| Live semantic retrieval | EmbeddingGemma returned vectors and the pgvector search found the expected approved diagram page in the document-filtered smoke query. A one-document smoke query does not establish general retrieval quality. |
+
+Earlier exploratory model runs timed out on the same image and produced inconsistent endpoint IDs in a separate run. The final run succeeded at structured extraction, with the topology errors above. The deterministic browser acceptance corrected a candidate before committing it. The live evaluation scored candidate errors before independently reviewed fixture records were used for the retrieval and tool checks. The public PDF numbers came from the document templates, and this milestone has no live-model PDF numeric accuracy benchmark.
+
 ## Reproduce
 
 Start the test database and build the workbench. Fetch the three original PDFs into one local directory.

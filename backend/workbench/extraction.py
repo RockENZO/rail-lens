@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+from collections import defaultdict
 from itertools import islice
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from pydantic import HttpUrl
 
 from ..adapters import OllamaExtractor, TemplateExtractor
 from ..main import build_intake
-from ..schemas import Evidence, Extraction, Interval, Region, Spec
+from ..schemas import Component, Edge, Evidence, Extraction, Interval, Rail, Region, Spec
 from .retrieval import ModelError, chunks_for, embedding_model, embeddings
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +42,7 @@ class OfflineExtractor:
             active = False
             voltage = None
             temperature = None
+            junction = None
             for line in page.text_blocks:
                 if re.match(r"^\d+\.\d+\s", line.text):
                     if active:
@@ -55,6 +57,8 @@ class OfflineExtractor:
                 ):
                     limits = tuple(value.replace("−", "-").replace("–", "-") for value in match.groups())
                     temperature = (limits, line)
+                if re.fullmatch(r"TJ Operating junction temperature [−–-]?\d+\s+\d+\s+°C", line.text):
+                    junction = line
             if not voltage:
                 continue
             (minimum, maximum), line = voltage
@@ -62,10 +66,12 @@ class OfflineExtractor:
             condition = "other" if part == "TPS7A20" else "unknown"
             text = "Applicable operating conditions require review."
             region = line.region
+            condition_line = junction
             if temperature:
                 (low, high), condition_line = temperature
                 ambient = Interval(minimum=low, maximum=high)
                 condition = "ambient_temperature"
+            if condition_line:
                 text = condition_line.text
                 region = Region(left=min(region.left, condition_line.region.left),
                                 top=min(region.top, condition_line.region.top),
@@ -83,13 +89,52 @@ class OfflineExtractor:
         ))
 
 
+def resolve_edge_references(extraction: Extraction) -> Extraction:
+    """Normalize exact, unique visible aliases. Ambiguity stays in the draft."""
+    nodes = {row.id: row for row in extraction.records if isinstance(row, (Component, Rail))}
+    aliases = defaultdict(set)
+    for id, node in nodes.items():
+        if node.label:
+            aliases[node.label].add(id)
+
+    def resolve(endpoint):
+        if endpoint in nodes:
+            return endpoint
+        choices = aliases.get(endpoint, set())
+        return next(iter(choices)) if len(choices) == 1 else None
+
+    records = []
+    for item in extraction.records:
+        if not isinstance(item, Edge):
+            records.append(item)
+            continue
+        source, target = resolve(item.source), resolve(item.target)
+        notices = list(item.uncertainties)
+        if source is None or target is None:
+            notices.insert(0, "An edge endpoint is missing or has no unique node ID or visible label.")
+        if item.pin is None:
+            notices.insert(0, "The edge has no literal pin token.")
+        records.append(item.model_copy(update={
+            "source": source,
+            "target": target,
+            "uncertainties": tuple(notices[:20]),
+        }))
+    return extraction.model_copy(update={"records": tuple(records)})
+
+
+class WorkbenchVision(OllamaExtractor):
+    def extract(self, source, document):
+        extraction = super().extract(source, document)
+        return resolve_edge_references(extraction) if source.format == "image" else extraction
+
+
 def process_job(store, job):
     mode = job["mode"]
     model_name = os.environ.get("RAIL_LENS_OLLAMA_MODEL", "").strip()
     if mode == "ollama" and not model_name:
         store.fail(job, "Configure RAIL_LENS_OLLAMA_MODEL before selecting local AI.")
         return
-    extractor = OllamaExtractor(model_name, bounded_vision=True) if mode == "ollama" else OfflineExtractor(job["sha256"])
+    extractor = WorkbenchVision(model_name, bounded_vision=True) if mode == "ollama" else OfflineExtractor(job["sha256"])
     try:
         intake = build_intake(job["content"], job["filename"],
                               HttpUrl(job["public_url"]) if job["public_url"] else None,

@@ -5,7 +5,7 @@ import os
 from math import sqrt
 from contextlib import asynccontextmanager
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from typing import Annotated
 from urllib.parse import quote
 from uuid import uuid4
@@ -29,6 +29,7 @@ from .store import Store
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DSN = "postgresql://rail:rail-local@127.0.0.1:55432/rail"
 CSV_HEADERS = ["rail", "voltage", "unit", "ambient_c", "label"]
+PREVIEW_LOCK = Lock()
 
 
 def upload_kind(payload):
@@ -160,7 +161,7 @@ def create_workbench(dsn: str | None = None):
         if mime != "application/pdf":
             return Response(content, media_type=mime)
         try:
-            with pdfium.PdfDocument(content) as pdf:
+            with PREVIEW_LOCK, pdfium.PdfDocument(content) as pdf:
                 sheet = pdf[page - 1]
                 try:
                     width, height = sheet.get_size()
