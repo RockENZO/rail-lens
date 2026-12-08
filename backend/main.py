@@ -27,6 +27,54 @@ class Intake(Model):
     extractor: str
 
 
+def build_intake(
+    payload: bytes, filename: str | None, public_url: HttpUrl | None,
+    revision: str | None, focus_page: int | None, extractor: Extractor,
+    document_id: str | None = None, max_file: int = MAX_FILE,
+) -> Intake:
+    if not payload:
+        raise HTTPException(422, "Choose a non-empty document.")
+    if len(payload) > max_file:
+        raise HTTPException(413, f"Maximum document size is {max_file // (1024 * 1024)} MiB.")
+    if payload.startswith(b"%PDF-"):
+        kind: Literal["pdf", "image"] = "pdf"
+        loader = extract_pdf
+    elif payload.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+        kind = "image"
+        loader = extract_image
+    else:
+        raise HTTPException(415, "Upload a PDF, PNG or JPEG.")
+    try:
+        document = loader(payload)
+    except DocumentError as error:
+        raise HTTPException(422, str(error)) from error
+    except Exception as error:
+        raise HTTPException(422, "Document is corrupt, encrypted or unsupported.") from error
+    if focus_page is not None and focus_page > len(document.pages):
+        raise HTTPException(422, "Requested page does not exist.")
+    detected = revision_from_headers(document) if kind == "pdf" else None
+    if detected and revision and detected != revision:
+        raise HTTPException(422, "Supplied revision conflicts with the parsed document revision.")
+    source = Source(
+        id=document_id or uuid4().hex, filename=(filename or "untitled")[:200].strip() or "untitled",
+        format=kind, sha256=hashlib.sha256(payload).hexdigest(),
+        revision=revision or detected, public_url=public_url,
+    )
+    selection = document if focus_page is None else Document(
+        (document.pages[focus_page - 1],), document.image_png,
+    )
+    try:
+        candidates = extractor.extract(source, selection)
+    except AdapterError as error:
+        candidates = Extraction(records=(), warnings=(str(error),))
+    allowed_pages = {page.number for page in selection.pages}
+    if any(record.evidence.page not in allowed_pages for record in candidates.records):
+        raise HTTPException(502, "Extractor cited a nonexistent page.")
+    intake = Intake(source=source, pages=document.pages, candidates=candidates,
+                    extractor=type(extractor).__name__)
+    return intake
+
+
 @dataclass
 class Entry:
     intake: Intake
@@ -71,50 +119,11 @@ def create_app(extractor: Extractor | None = None) -> FastAPI:
         focus_page: Annotated[int | None, Form(ge=1, le=100)] = None,
     ) -> Intake:
         payload = file.file.read(MAX_FILE + 1)
-        if not payload:
-            raise HTTPException(422, "Choose a non-empty document.")
-        if len(payload) > MAX_FILE:
-            raise HTTPException(413, "Maximum document size is 8 MiB.")
-        if payload.startswith(b"%PDF-"):
-            kind: Literal["pdf", "image"] = "pdf"
-            loader = extract_pdf
-        elif payload.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
-            kind = "image"
-            loader = extract_image
-        else:
-            raise HTTPException(415, "Upload a PDF, PNG or JPEG.")
-        try:
-            document = loader(payload)
-        except DocumentError as error:
-            raise HTTPException(422, str(error)) from error
-        except Exception as error:
-            raise HTTPException(422, "Document is corrupt, encrypted or unsupported.") from error
-        if focus_page is not None and focus_page > len(document.pages):
-            raise HTTPException(422, "Requested page does not exist.")
-        detected = revision_from_headers(document) if kind == "pdf" else None
-        if detected and revision and detected != revision:
-            raise HTTPException(422, "Supplied revision conflicts with the parsed document revision.")
-        source = Source(
-            id=uuid4().hex, filename=(file.filename or "untitled")[:200].strip() or "untitled",
-            format=kind, sha256=hashlib.sha256(payload).hexdigest(),
-            revision=revision or detected, public_url=public_url,
-        )
-        selection = document if focus_page is None else Document(
-            (document.pages[focus_page - 1],), document.image_png,
-        )
-        try:
-            candidates = extractor.extract(source, selection)
-        except AdapterError as error:
-            candidates = Extraction(records=(), warnings=(str(error),))
-        allowed_pages = {page.number for page in selection.pages}
-        if any(record.evidence.page not in allowed_pages for record in candidates.records):
-            raise HTTPException(502, "Extractor cited a nonexistent page.")
-        intake = Intake(source=source, pages=document.pages, candidates=candidates,
-                        extractor=type(extractor).__name__)
+        intake = build_intake(payload, file.filename, public_url, revision, focus_page, extractor)
         with lock:
             if len(entries) >= MAX_DOCUMENTS:
                 raise HTTPException(409, "Session is full. Delete a document or restart the workbench.")
-            entries[source.id] = Entry(intake)
+            entries[intake.source.id] = Entry(intake)
         return intake
 
     @app.get("/documents/{document_id}")

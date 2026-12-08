@@ -1,0 +1,179 @@
+{
+  "sources": [
+    {
+      "name": "tmp116.pdf",
+      "url": "https://www.ti.com/lit/ds/symlink/tmp116.pdf",
+      "revision": "SBOS740A",
+      "page": 4,
+      "specs": [
+        [
+          "TMP116",
+          "V+",
+          1900,
+          5500,
+          -55,
+          150,
+          "ambient_temperature"
+        ]
+      ],
+      "sha256": "93cd03c207c2871918ef9341a4baf189e2c0ea9a795673a7011e367c4e75c1c0",
+      "points": [
+        [
+          0.651,
+          0.394
+        ]
+      ]
+    },
+    {
+      "name": "tmp117.pdf",
+      "url": "https://www.ti.com/lit/ds/symlink/tmp117.pdf",
+      "revision": "SNOSD82D",
+      "page": 5,
+      "specs": [
+        [
+          "TMP117",
+          "V+",
+          1800,
+          5500,
+          -55,
+          150,
+          "ambient_temperature"
+        ],
+        [
+          "TMP117",
+          "V+",
+          1700,
+          5500,
+          -55,
+          70,
+          "ambient_temperature"
+        ]
+      ],
+      "sha256": "78212e91e478035a91165397a8de8a90bfc776759dc445243c033537f0c4b789",
+      "points": [
+        [
+          0.65,
+          0.475
+        ],
+        [
+          0.65,
+          0.492
+        ]
+      ]
+    },
+    {
+      "name": "tps7a20.pdf",
+      "url": "https://www.ti.com/lit/ds/symlink/tps7a20.pdf",
+      "revision": "SBVS338H",
+      "page": 5,
+      "specs": [
+        [
+          "TPS7A20",
+          "VIN",
+          1600,
+          6000,
+          null,
+          null,
+          "other"
+        ]
+      ],
+      "sha256": "3b7c1495906b88f48223f21a9bba1aad2f1d90a673fc3394aa6b5b5ece52ff53",
+      "points": [
+        [
+          0.635,
+          0.541
+        ]
+      ]
+    }
+  ],
+  "diagram": {
+    "components": [
+      [
+        "U0",
+        "TPS7A20"
+      ],
+      [
+        "U1",
+        "TMP116"
+      ]
+    ],
+    "pins": [
+      [
+        "U0",
+        "VIN"
+      ],
+      [
+        "U0",
+        "VOUT"
+      ],
+      [
+        "U1",
+        "V+"
+      ]
+    ],
+    "edges": [
+      [
+        "VIN",
+        "U0",
+        "VIN"
+      ],
+      [
+        "U0",
+        "VDD",
+        "VOUT"
+      ],
+      [
+        "VDD",
+        "U1",
+        "V+"
+      ]
+    ],
+    "centres": {
+      "VIN": [
+        0.126,
+        0.466
+      ],
+      "U0": [
+        0.366,
+        0.466
+      ],
+      "VDD": [
+        0.611,
+        0.466
+      ],
+      "U1": [
+        0.862,
+        0.466
+      ]
+    }
+  },
+  "queries": [
+    {
+      "text": "TMP116 V+ supply voltage",
+      "source": "tmp116.pdf",
+      "page": 4
+    },
+    {
+      "text": "TMP117 V+ supply voltage",
+      "source": "tmp117.pdf",
+      "page": 5
+    }
+  ],
+  "questions": [
+    {
+      "sample": "Nominal bench sample",
+      "question": "Does the selected voltage pass and what is downstream?",
+      "expected": "pass"
+    },
+    {
+      "sample": "Droop bench sample",
+      "question": "Is the selected voltage failing, and which components depend on it?",
+      "expected": "fail"
+    },
+    {
+      "sample": "Missing voltage",
+      "question": "Can we tell if this voltage is within its limit? Trace downstream.",
+      "expected": "unknown"
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "mode": "offline",
+  "specifications": {
+    "tmp116.pdf": {
+      "matched": 1,
+      "expected": 1,
+      "predicted": 1,
+      "sha256": "93cd03c207c2871918ef9341a4baf189e2c0ea9a795673a7011e367c4e75c1c0",
+      "region_hits": 1,
+      "page_cited": 1,
+      "revision_matches": true
+    },
+    "tmp117.pdf": {
+      "matched": 2,
+      "expected": 2,
+      "predicted": 2,
+      "sha256": "78212e91e478035a91165397a8de8a90bfc776759dc445243c033537f0c4b789",
+      "region_hits": 2,
+      "page_cited": 2,
+      "revision_matches": true
+    },
+    "tps7a20.pdf": {
+      "matched": 1,
+      "expected": 1,
+      "predicted": 1,
+      "sha256": "3b7c1495906b88f48223f21a9bba1aad2f1d90a673fc3394aa6b5b5ece52ff53",
+      "region_hits": 1,
+      "page_cited": 1,
+      "revision_matches": true
+    }
+  },
+  "retrieval": [
+    {
+      "query": "TMP116 V+ supply voltage",
+      "first_relevant_rank": 1,
+      "k": 6
+    },
+    {
+      "query": "TMP117 V+ supply voltage",
+      "first_relevant_rank": 1,
+      "k": 6
+    }
+  ],
+  "diagram_fixture": {
+    "components": {
+      "matched": 2,
+      "expected": 2,
+      "predicted": 2
+    },
+    "pins": {
+      "matched": 3,
+      "expected": 3,
+      "predicted": 3
+    },
+    "edges": {
+      "matched": 3,
+      "expected": 3,
+      "predicted": 3
+    },
+    "node_evidence": {
+      "matched": 4,
+      "expected": 4,
+      "predicted": 4
+    }
+  },
+  "questions": [
+    {
+      "sample": "Nominal bench sample",
+      "expected": "pass",
+      "observed": "pass",
+      "tool_names": [
+        "verify_voltage",
+        "trace_downstream",
+        "generate_review_report"
+      ],
+      "tool_selection_matches": true,
+      "tool_arguments_match": true,
+      "grounded_answer_matches": true,
+      "cites_expected_source": true,
+      "model_path": {
+        "planning": "offline",
+        "explanation": "offline"
+      },
+      "warnings": []
+    },
+    {
+      "sample": "Droop bench sample",
+      "expected": "fail",
+      "observed": "fail",
+      "tool_names": [
+        "verify_voltage",
+        "trace_downstream",
+        "generate_review_report"
+      ],
+      "tool_selection_matches": true,
+      "tool_arguments_match": true,
+      "grounded_answer_matches": true,
+      "cites_expected_source": true,
+      "model_path": {
+        "planning": "offline",
+        "explanation": "offline"
+      },
+      "warnings": []
+    },
+    {
+      "sample": "Missing voltage",
+      "expected": "unknown",
+      "observed": "unknown",
+      "tool_names": [
+        "verify_voltage",
+        "trace_downstream",
+        "generate_review_report"
+      ],
+      "tool_selection_matches": true,
+      "tool_arguments_match": true,
+      "grounded_answer_matches": true,
+      "cites_expected_source": true,
+      "model_path": {
+        "planning": "offline",
+        "explanation": "offline"
+      },
+      "warnings": []
+    }
+  ]
+}

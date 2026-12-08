@@ -1,0 +1,135 @@
+{
+  "sha256": "9482f3b2c89a730c36bc20dfdb2544e34ae3e66c79e354cdec578a5aa5122837",
+  "extraction": {
+    "records": [
+      {
+        "kind": "rail",
+        "id": "VIN",
+        "label": "VIN",
+        "voltage": {
+          "minimum": "4.75",
+          "maximum": "5.25"
+        },
+        "nominal": "5",
+        "unit": "V",
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.03,
+            "top": 0.3088235294117647,
+            "right": 0.222,
+            "bottom": 0.6235294117647059
+          }
+        }
+      },
+      {
+        "kind": "rail",
+        "id": "VDD",
+        "label": "VDD",
+        "voltage": {
+          "minimum": "1.70",
+          "maximum": "2.10"
+        },
+        "nominal": "1.95",
+        "unit": "V",
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.512,
+            "top": 0.3088235294117647,
+            "right": 0.709,
+            "bottom": 0.6235294117647059
+          }
+        }
+      },
+      {
+        "kind": "component",
+        "id": "U0",
+        "label": "U0",
+        "part": "TPS7A20",
+        "pins": [
+          "VIN",
+          "VOUT"
+        ],
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.264,
+            "top": 0.3088235294117647,
+            "right": 0.468,
+            "bottom": 0.6235294117647059
+          }
+        }
+      },
+      {
+        "kind": "component",
+        "id": "U1",
+        "label": "U1",
+        "part": "TMP116",
+        "pins": [
+          "V+"
+        ],
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.753,
+            "top": 0.3088235294117647,
+            "right": 0.97,
+            "bottom": 0.6235294117647059
+          }
+        }
+      },
+      {
+        "kind": "edge",
+        "id": "E1",
+        "source": "VIN",
+        "target": "U0",
+        "pin": "VIN",
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.22,
+            "top": 0.43529411764705883,
+            "right": 0.266,
+            "bottom": 0.49411764705882355
+          }
+        }
+      },
+      {
+        "kind": "edge",
+        "id": "E2",
+        "source": "U0",
+        "target": "VDD",
+        "pin": "VOUT",
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.466,
+            "top": 0.43529411764705883,
+            "right": 0.514,
+            "bottom": 0.49411764705882355
+          }
+        }
+      },
+      {
+        "kind": "edge",
+        "id": "E3",
+        "source": "VDD",
+        "target": "U1",
+        "pin": "V+",
+        "evidence": {
+          "page": 1,
+          "region": {
+            "left": 0.707,
+            "top": 0.43529411764705883,
+            "right": 0.755,
+            "bottom": 0.49411764705882355
+          }
+        }
+      }
+    ],
+    "warnings": [
+      "Original diagram fixture matched by SHA-256. These are supplied candidates."
+    ]
+  }
+}
