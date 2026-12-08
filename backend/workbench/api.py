@@ -18,6 +18,7 @@ import pypdfium2 as pdfium
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 
+from ..documents import extract_image
 from ..main import Intake
 from ..review import approve
 from ..schemas import Label, Review
@@ -159,7 +160,7 @@ def create_workbench(dsn: str | None = None):
         content = store.source(id)["content"]
         mime = upload_kind(content)
         if mime != "application/pdf":
-            return Response(content, media_type=mime)
+            return Response(extract_image(content).image_png, media_type="image/png")
         try:
             with PREVIEW_LOCK, pdfium.PdfDocument(content) as pdf:
                 sheet = pdf[page - 1]

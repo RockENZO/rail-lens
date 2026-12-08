@@ -46,7 +46,10 @@ function BoardTools({board,mode,openEvidence}:{
   const [pin,setPin]=useState('');
   const [report,setReport]=useState<Report>();
   const [checks,setChecks]=useState<ToolAnswer>();
-  const [paths,setPaths]=useState<string[][]>([]);
+  const [trace,setTrace]=useState<{paths:string[][];direction:'upstream'|'downstream'}>(
+    {paths:[],direction:'downstream'},
+  );
+  const {paths,direction}=trace;
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const rail=packet.records.some(row=>row.id===node&&row.kind==='rail') ? node : '';
@@ -71,7 +74,7 @@ function BoardTools({board,mode,openEvidence}:{
   function selectNode(id:string) {
     setNode(id);
     setSample('');
-    setPaths([]);
+    setTrace({paths:[],direction:'downstream'});
     setReport(undefined);
     setChecks(undefined);
   }
@@ -79,7 +82,7 @@ function BoardTools({board,mode,openEvidence}:{
   async function doTrace(direction:'upstream'|'downstream') {
     await handle(async()=>{
       const output=await api<{paths:string[][]}>('/boards/'+board.id+'/trace/'+encodeURIComponent(node)+'?direction='+direction);
-      setPaths(output.paths);
+      setTrace({paths:output.paths,direction});
     });
   }
 
@@ -111,18 +114,22 @@ function BoardTools({board,mode,openEvidence}:{
       const result=await post<Report>('/ask',payload);
       setReport(result);
       setChecks(undefined);
-      const pathStep=result.trace.find(step=>step.tool==='trace_downstream' && step.output);
-      if(pathStep) setPaths((pathStep.output as {paths:string[][]}).paths);
+      const pathStep=result.trace.find(step=>step.tool==='trace_downstream' && step.output) ??
+        result.trace.find(step=>step.tool==='trace_upstream' && step.output);
+      setTrace({
+        paths:pathStep ? (pathStep.output as {paths:string[][]}).paths : [],
+        direction:pathStep?.tool==='trace_upstream'?'upstream':'downstream',
+      });
     });
   }
 
   return <>
-    <Topology records={packet.records} active={node} affected={[...new Set(paths.flatMap(path=>path.slice(1)))]} select={selectNode}/>
+    <Topology records={packet.records} active={node} affected={direction==='downstream'?[...new Set(paths.flatMap(path=>path.slice(1)))]:[]} select={selectNode}/>
     <div className="toolbar">
       <button disabled={busy} type="button" onClick={()=>void doTrace('upstream')}>Trace upstream</button>
       <button disabled={busy} type="button" onClick={()=>void doTrace('downstream')}>Trace downstream</button>
     </div>
-    {paths.length>0&&<p role="status">Dependency paths · {paths.map(path=>path.join(' → ')).join(' / ')}</p>}
+    {paths.length>0&&<p role="status">{direction==='downstream'?'Potential downstream paths':'Upstream paths'} · {paths.map(path=>path.join(' → ')).join(' / ')}</p>}
     <div className="lab-grid">
       <section className="subpanel">
         <h3>Bench measurements</h3>

@@ -1,4 +1,5 @@
 import json
+from io import BytesIO
 import os
 from pathlib import Path
 from time import monotonic, sleep
@@ -7,6 +8,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
@@ -90,6 +92,16 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
         assert wait_document(client, corrupt)["status"] == "failed"
         assert client.post("/api/documents", files={"file": ("bad.png", b"x")},
                            headers={"Origin": "https://elsewhere.example"}).status_code == 403
+        buffer = BytesIO()
+        image = Image.new("RGB", (48, 24), "white")
+        exif = image.getexif()
+        exif[274] = 6
+        image.save(buffer, format="JPEG", exif=exif)
+        photo, _ = intake(client, "rotated.jpg", buffer.getvalue(), {})
+        with Image.open(BytesIO(client.get(f"/api/documents/{photo}/pages/1").content)) as preview:
+            assert preview.size == (48, 24)
+            assert preview.format == "PNG"
+            assert preview.getexif().get(274) is None
         diagram = Path("demo/board.png").read_bytes()
         board, diagram_intake = intake(client, "board.png", diagram, {"revision": "test-board"})
         records = diagram_intake["candidates"]["records"]
@@ -137,10 +149,24 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
             for revision in ("fixture-A", "fixture-B")
         ]
         fixture_spec = {**source["candidates"]["records"][0], "part": "TMP116"}
+        duplicate, _ = intake(client, "duplicate.png", diagram,
+                              {"revision": "fixture-A", "public_url": "https://example.org/original-fixture.png"})
         assert review(client, first, "fixture-A", [fixture_spec]).status_code == 200
+        assert review(client, duplicate, "fixture-A", [fixture_spec]).status_code == 200
+        assert client.post("/api/verify", json=request).json()["results"][1]["status"] == "pass"
         assert review(client, second, "fixture-B", [fixture_spec]).status_code == 200
         assert client.post("/api/verify", json=request).json()["blockers"][0]["reason"].startswith("Conflicting")
         assert client.post("/api/verify", json={**request, "revision": "fixture-A"}).json()["results"][1]["status"] == "pass"
+
+        logs = ("rail,voltage,unit,ambient_c,label\n" +
+                "".join(f"VDD,1.95,V,25,new {i}\n" for i in range(12))).encode()
+        assert client.post(f"/api/boards/{board}/measurements/import",
+                           files={"file": ("new.csv", logs)}).status_code == 200
+        batch = client.post("/api/ask", json={**request, "question": "Analyse measurements"}).json()
+        step = next(item for item in batch["trace"] if item["tool"] == "analyse_measurements")
+        assert step["output"]["total"] == 14
+        assert step["output"]["omitted"] == 2
+        assert any("2 older samples" in row["text"] for row in batch["answer"])
 
         monkeypatch.setenv("RAIL_LENS_CHAT_MODEL", "fixture-unavailable")
         def timeout(*_args, **_kwargs):

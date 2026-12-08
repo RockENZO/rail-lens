@@ -81,7 +81,8 @@ test('public datasheet and original board survive restart and produce grounded o
     await page.getByLabel('Approved board').selectOption(await boardOption.getAttribute('value')||'');
     await page.getByRole('button',{name:'VDD Power rail'}).click();
     await page.getByRole('button',{name:'Trace upstream'}).click();
-    await expect(page.getByText(/VDD → U0 → VIN/)).toBeVisible();
+    await expect(page.getByText(/Upstream paths · VDD → U0/)).toBeVisible();
+    await expect(page.getByRole('button',{name:'VIN Power rail'})).not.toHaveClass(/affected/);
 
     await page.getByLabel('Measurement CSV').setInputFiles(root+'demo/measurements.csv');
     await page.getByRole('button',{name:'Import measurements'}).click();

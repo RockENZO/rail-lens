@@ -197,7 +197,7 @@ class Store:
     def measurements(self, board_id, rail=None):
         with self.connect() as db:
             return db.execute(
-                """SELECT m.id,m.rail,m.voltage,m.unit,m.ambient_c,m.sample_label,f.sha256 AS source_sha256
+                """SELECT m.id,m.rail,m.voltage,m.unit,m.ambient_c,m.sample_label,f.sha256 AS source_sha256,count(*) OVER () AS scoped_total
                    FROM measurements m LEFT JOIN measurement_files f ON f.id=m.file_id
                    WHERE m.board_id=%s AND (%s::text IS NULL OR m.rail=%s) ORDER BY m.id DESC LIMIT 100""",
                 (board_id, rail, rail),

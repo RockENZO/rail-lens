@@ -27,6 +27,19 @@ def engine(action, board, rail, specifications=(), measurement=None):
     return json.loads(response.stdout)
 
 
+def equivalent_sources(rows):
+    by_document = defaultdict(list)
+    for row in rows:
+        by_document[row["document_id"]].append(row)
+    signatures = set()
+    for group in by_document.values():
+        source = group[0]["source"]
+        records = {json.dumps({key: value for key, value in row["body"].items() if key != "id"},
+                              sort_keys=True) for row in group}
+        signatures.add((source["sha256"], source["revision"], frozenset(records)))
+    return by_document[min(by_document)] if len(signatures) == 1 else None
+
+
 def supply_index(store, board, rail, revision):
     nodes = {row["id"]: row for row in board["records"]}
     packets = {}
@@ -39,14 +52,14 @@ def supply_index(store, board, rail, revision):
             continue
         part, pin = target["part"], edge["pin"]
         hit = store.specs(part, pin, revision)
-        distinct = {row["document_id"] for row in hit}
-        if len(hit) >= 121 or len(distinct) > 1:
-            blockers.append({"part": part, "pin": pin, "reason": "Conflicting approved sources; choose a unique revision."})
-            continue
         if not hit:
             blockers.append({"part": part, "pin": pin, "reason": "No approved exact part/pin/revision match."})
             continue
-        for row in hit:
+        equivalent = equivalent_sources(hit) if len(hit) < 121 else None
+        if equivalent is None:
+            blockers.append({"part": part, "pin": pin, "reason": "Conflicting approved sources; choose a unique revision."})
+            continue
+        for row in equivalent:
             key = row["document_id"]
             packet = packets.setdefault(key, dict(
                 schema_version=1, source=row["source"], reviewer=row["reviewer"],
@@ -143,10 +156,15 @@ def summary(trace):
             if not value["hits"]:
                 sections["sources"].append({"text": "No approved document passages matched."})
         elif step["tool"] == "analyse_measurements":
-            for item in value:
+            if value["omitted"]:
+                sections["measurements"].append({
+                    "text": f"Analysed {len(value['samples'])} newest samples out of {value['total']}. "
+                            f"{value['omitted']} older samples were not evaluated.",
+                })
+            for item in value["samples"]:
                 checks = ", ".join(result["status"] for result in item["analysis"]["results"])
                 sections["measurements"].append({"text": f"{item['sample']['sample_label']}: {checks}"})
-            if not value:
+            if not value["samples"]:
                 sections["measurements"].append({"text": "No samples were recorded for the selected rail."})
     return sections
 
@@ -179,15 +197,20 @@ def answer(store, board, request: Question, measurements: list[dict]):
         except ModelError as error:
             warnings.append(f"Planning failed. {error} Using offline routing.")
     sample = next((row for row in measurements if row["id"] == request.measurement_id), None)
+    def analyse_samples():
+        samples = [
+            {"sample": row, "analysis": verify(store, board, request, row)} for row in measurements[:12]
+        ]
+        total = measurements[0]["scoped_total"] if measurements else 0
+        return {"samples": samples, "total": total, "omitted": max(0, total - len(samples))}
+
     tools = {
         "search_documents": lambda: store.search(request.part or request.question, request.mode, request.revision),
         "lookup_component_spec": lambda: store.specs(request.part, request.pin, request.revision) if request.part else [],
         "trace_upstream": lambda: engine("trace_upstream", board, request.rail),
         "trace_downstream": lambda: engine("trace_downstream", board, request.rail),
         "verify_voltage": lambda: verify(store, board, request, sample),
-        "analyse_measurements": lambda: [
-            {"sample": row, "analysis": verify(store, board, request, row)} for row in measurements[:12]
-        ],
+        "analyse_measurements": analyse_samples,
         "generate_review_report": lambda: {"format": "json", "board_id": request.board_id},
     }
     scope = {"board_id": request.board_id, "rail": request.rail}
