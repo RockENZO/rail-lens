@@ -45,7 +45,7 @@ export function approvedSpecifications(packets) {
       specs.get(key).push({
         minMv, maxMv, conditional, tempMin, tempMax, url: url.href,
         revision: source.revision, locator: 'Page ' + record.evidence.page,
-        region: record.evidence.region, sourceSha256: source.sha256,
+        region: record.evidence.region, sourceSha256: source.sha256, documentId: source.id,
       });
     }
   }

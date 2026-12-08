@@ -2,6 +2,7 @@ import json
 from io import BytesIO
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ from psycopg.conninfo import make_conninfo
 
 from backend.schemas import Extraction
 from backend.workbench.api import create_workbench, parse_measurements
+from backend.workbench.copilot import verify
 from backend.workbench.extraction import resolve_edge_references
 from backend.workbench.retrieval import ModelError, hash_vector, rrf
 from test_intake import sample_pdf
@@ -40,6 +42,34 @@ def test_vision_alias_resolution_retains_ambiguity():
     unresolved = {row.id: row for row in resolve_edge_references(ambiguous).records}
     assert unresolved["E3"].source is None
     assert unresolved["E3"].uncertainties
+
+
+def test_verification_cites_the_approval_for_each_pin():
+    records = json.loads(Path("demo/diagram.json").read_text())["extraction"]["records"]
+    sensor = next(record for record in records if record["id"] == "U1")
+    edge = next(record for record in records if record.get("target") == "U1")
+    sensor["pins"].append("VIO")
+    records.append({**edge, "id": "E4", "pin": "VIO"})
+
+    def specs(part, pin, revision):
+        approvals = {"V+": ("first-approval", 2), "VIO": ("second-approval", 3)}
+        document_id, page = approvals[pin]
+        return [{
+            "document_id": document_id, "reviewer": "Reviewer", "reviewed_at": "2026-12-08T08:00:00Z",
+            "source": {"id": document_id, "sha256": "a" * 64, "revision": revision,
+                       "public_url": "https://example.org/spec.pdf"},
+            "body": {"id": pin, "kind": "spec", "part": part, "pin": pin, "rating": "recommended",
+                     "voltage": {"minimum": "1.9", "maximum": "5.5"}, "unit": "V",
+                     "conditions": "unconditional", "evidence": {**edge["evidence"], "page": page}},
+        }]
+
+    result = verify(SimpleNamespace(specs=specs), {"records": records},
+                    SimpleNamespace(rail="VDD", revision="A"), {"voltage": "2", "unit": "V"})
+    assert [(row["status"], row["evidence"]["documentId"], row["evidence"]["locator"])
+            for row in result["results"][1:]] == [
+        ("pass", "first-approval", "Page 2"),
+        ("pass", "second-approval", "Page 3"),
+    ]
 
 
 @pytest.fixture

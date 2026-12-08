@@ -72,13 +72,6 @@ def supply_index(store, board, rail, revision):
 def verify(store, board, request, measurement=None):
     specs, blockers = supply_index(store, board, request.rail, request.revision)
     result = engine("verify_voltage", board, request.rail, specs, measurement)
-    for row in result["results"]:
-        evidence = row.get("evidence")
-        if evidence and evidence.get("sourceSha256"):
-            for packet in specs:
-                if packet["source"]["sha256"] == evidence["sourceSha256"] and packet["source"]["revision"] == evidence["revision"]:
-                    evidence["documentId"] = packet["source"]["id"]
-                    break
     return {**result, "blockers": blockers}
 
 
