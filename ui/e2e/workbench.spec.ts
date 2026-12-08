@@ -86,6 +86,24 @@ test('public datasheet and original board survive restart and produce grounded o
 
     await page.getByLabel('Measurement CSV').setInputFiles(root+'demo/measurements.csv');
     await page.getByRole('button',{name:'Import measurements'}).click();
+    const measurement=page.getByLabel('Selected measurement');
+    const checks=page.getByRole('region',{name:'Voltage checks'});
+    await measurement.selectOption({label:'Nominal bench sample · 2 V'});
+    await page.getByRole('button',{name:'Verify voltage'}).click();
+    await expect(checks.getByText('Nominal bench sample · 2 V')).toBeVisible();
+    await measurement.selectOption({label:'Droop bench sample · 1.8 V'});
+    await expect(checks).toBeHidden();
+    await measurement.selectOption({label:'Nominal bench sample · 2 V'});
+    let release = () => {};
+    const waiting = new Promise<void>(resolve=>{release=resolve;});
+    await page.route('**/api/verify', async route=>{await waiting;await route.continue();},{times:1});
+    const request = page.waitForRequest('**/api/verify');
+    await page.getByRole('button',{name:'Verify voltage'}).click();
+    await request;
+    await measurement.selectOption({label:'Droop bench sample · 1.8 V'});
+    release();
+    await expect(page.getByRole('button',{name:'Verify voltage'})).toBeEnabled();
+    await expect(checks).toBeHidden();
     const answer=page.getByRole('region',{name:'Grounded answer'});
     for (const [sample,outcome] of [['Nominal bench sample · 2 V','PASS'],
       ['Droop bench sample · 1.8 V','FAIL'],['Missing voltage · Unknown','UNKNOWN']]) {

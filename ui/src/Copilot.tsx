@@ -44,16 +44,22 @@ function BoardTools({board,mode,openEvidence}:{
   const [revision,setRevision]=useState('');
   const [part,setPart]=useState('');
   const [pin,setPin]=useState('');
-  const [report,setReport]=useState<Report>();
-  const [checks,setChecks]=useState<ToolAnswer>();
-  const [trace,setTrace]=useState<{paths:string[][];direction:'upstream'|'downstream'}>(
-    {paths:[],direction:'downstream'},
-  );
-  const {paths,direction}=trace;
+  const [reportResult,setReport]=useState<{scope:string;value:Report}>();
+  const [checkResult,setChecks]=useState<{scope:string;value:ToolAnswer}>();
+  const [trace,setTrace]=useState<{
+    paths:string[][];direction:'upstream'|'downstream';node?:string;scope?:string;
+  }>({paths:[],direction:'downstream'});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const rail=packet.records.some(row=>row.id===node&&row.kind==='rail') ? node : '';
   const path='/boards/'+board.id+'/measurements';
+  const scope = JSON.stringify([board.id, rail, sample, revision, part, pin, mode, question.trim()]);
+  const report = reportResult?.scope===scope ? reportResult.value : undefined;
+  const checks = checkResult?.scope===scope ? checkResult.value : undefined;
+  const {direction}=trace;
+  const paths=trace.scope ? (trace.scope===scope ? trace.paths : []) :
+    (trace.node===node ? trace.paths : []);
+  const selectedSample=measurements.find(row=>String(row.id)===sample);
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -82,7 +88,7 @@ function BoardTools({board,mode,openEvidence}:{
   async function doTrace(direction:'upstream'|'downstream') {
     await handle(async()=>{
       const output=await api<{paths:string[][]}>('/boards/'+board.id+'/trace/'+encodeURIComponent(node)+'?direction='+direction);
-      setTrace({paths:output.paths,direction});
+      setTrace({paths:output.paths,direction,node});
     });
   }
 
@@ -106,19 +112,19 @@ function BoardTools({board,mode,openEvidence}:{
     await handle(async()=>{
       const payload={board_id:board.id,rail,measurement_id:sample?Number(sample):null,part:part||null,
         pin:pin||null,revision:revision||null,mode,question:question.trim()||'Verify voltage.'};
+      setReport(undefined);
+      setChecks(undefined);
       if(direct) {
-        setReport(undefined);
-        setChecks(await post<ToolAnswer>('/verify',payload));
+        setChecks({scope,value:await post<ToolAnswer>('/verify',payload)});
         return;
       }
       const result=await post<Report>('/ask',payload);
-      setReport(result);
-      setChecks(undefined);
+      setReport({scope,value:result});
       const pathStep=result.trace.find(step=>step.tool==='trace_downstream' && step.output) ??
         result.trace.find(step=>step.tool==='trace_upstream' && step.output);
       setTrace({
         paths:pathStep ? (pathStep.output as {paths:string[][]}).paths : [],
-        direction:pathStep?.tool==='trace_upstream'?'upstream':'downstream',
+        direction:pathStep?.tool==='trace_upstream'?'upstream':'downstream',scope,
       });
     });
   }
@@ -178,6 +184,8 @@ function BoardTools({board,mode,openEvidence}:{
     {error && <p role="alert" className="error">{error}</p>}
     {checks && <section aria-label="Voltage checks" className="result">
       <h3>Voltage checks</h3>
+      <p>{selectedSample ? selectedSample.sample_label+' · '+(selectedSample.voltage===null ?
+        'unknown voltage' : selectedSample.voltage+' '+selectedSample.unit) : 'No measurement selected'}</p>
       <ul>{checks.results.map(row=><li key={row.label}><span className={'pill '+row.status}>{row.status}</span> {row.label} {row.reason}</li>)}</ul>
     </section>}
     {report && <section aria-label="Grounded answer" className="result">
