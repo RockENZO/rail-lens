@@ -203,6 +203,14 @@ class Store:
                 (board_id, rail, rail),
             ).fetchall()
 
+    def measurement(self, board_id, rail, id):
+        with self.connect() as db:
+            return db.execute(
+                """SELECT m.id,m.rail,m.voltage,m.unit,m.ambient_c,m.sample_label,f.sha256 AS source_sha256
+                   FROM measurements m LEFT JOIN measurement_files f ON f.id=m.file_id
+                   WHERE m.id=%s AND m.board_id=%s AND m.rail=%s""", (id, board_id, rail),
+            ).fetchone()
+
     def report(self, report_id):
         with self.connect() as db:
             return db.execute("SELECT body FROM reports WHERE id=%s", (report_id,)).fetchone()

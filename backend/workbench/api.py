@@ -241,21 +241,23 @@ def create_workbench(dsn: str | None = None):
         board = get_board(request.board_id)
         if not any(record["id"] == request.rail and record["kind"] == "rail" for record in board["records"]):
             raise HTTPException(422, "Choose a reviewed rail.")
-        rows = store.measurements(request.board_id, request.rail)
-        if request.measurement_id is not None and not any(row["id"] == request.measurement_id for row in rows):
-            raise HTTPException(422, "Choose a measurement from this rail.")
-        return board, rows
+        sample = None
+        if request.measurement_id is not None:
+            sample = store.measurement(request.board_id, request.rail, request.measurement_id)
+            if sample is None:
+                raise HTTPException(422, "Choose a measurement from this rail.")
+        return board, sample
 
     @app.post("/api/verify")
     def verify_measurement(request: Question):
-        board, rows = validate_request(request)
-        sample = next((row for row in rows if row["id"] == request.measurement_id), None)
+        board, sample = validate_request(request)
         return verify(store, board, request, sample)
 
     @app.post("/api/ask")
     def ask(request: Question):
-        board, rows = validate_request(request)
-        return answer(store, board, request, rows)
+        board, sample = validate_request(request)
+        rows = store.measurements(request.board_id, request.rail)
+        return answer(store, board, request, rows, sample)
 
     @app.get("/api/reports/{id}")
     def report(id: int):

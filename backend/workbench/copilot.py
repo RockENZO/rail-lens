@@ -169,7 +169,7 @@ def summary(trace):
     return sections
 
 
-def answer(store, board, request: Question, measurements: list[dict]):
+def answer(store, board, request: Question, measurements: list[dict], sample):
     if request.part is None:
         parts = {row["part"] for row in board["records"] if row["kind"] == "component" and row["part"]}
         matches = [
@@ -196,7 +196,6 @@ def answer(store, board, request: Question, measurements: list[dict]):
             modes["planning"] = "ollama"
         except ModelError as error:
             warnings.append(f"Planning failed. {error} Using offline routing.")
-    sample = next((row for row in measurements if row["id"] == request.measurement_id), None)
     def analyse_samples():
         samples = [
             {"sample": row, "analysis": verify(store, board, request, row)} for row in measurements[:12]

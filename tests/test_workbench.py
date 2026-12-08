@@ -168,6 +168,17 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
         assert step["output"]["omitted"] == 2
         assert any("2 older samples" in row["text"] for row in batch["answer"])
 
+        newer = ("rail,voltage,unit,ambient_c,label\n" +
+                 "".join(f"VDD,1.95,V,25,more {i}\n" for i in range(100))).encode()
+        assert client.post(f"/api/boards/{board}/measurements/import",
+                           files={"file": ("older-window.csv", newer)}).status_code == 200
+        assert all(row["id"] != sample for row in client.get(f"/api/boards/{board}/measurements").json())
+        historical_request = {**request, "revision": "fixture-A"}
+        assert client.post("/api/verify", json=historical_request).json()["results"][1]["status"] == "pass"
+        historical_report = client.post("/api/ask", json=historical_request).json()
+        assert any("TMP116 · V+: PASS" in item["text"] for item in historical_report["answer"])
+        assert client.post("/api/verify", json={**historical_request, "rail": "VIN"}).status_code == 422
+
         monkeypatch.setenv("RAIL_LENS_CHAT_MODEL", "fixture-unavailable")
         def timeout(*_args, **_kwargs):
             raise ModelError("Model timed out")
