@@ -22,6 +22,8 @@ The database uses a local Docker volume. Its default DSN is for development on l
 2. Upload [the original bench diagram](../demo/board.png), enter a revision such as <code>bench-1</code>, and review the components, rails and arrows. For offline mode, the known diagram fixture is recognized by SHA-256. For any other diagram, annotate the draft from source or select the local vision model.
 3. Reopen the app after restarting FastAPI. The approved documents remain in PostgreSQL. In **Board & copilot**, select the board, then choose VDD. Trace upstream to VIN through U0, or downstream to U1.
 4. Import [the illustrative measurement CSV](../demo/measurements.csv), or enter an observed voltage with V or mV and optional ambient temperature. Use the selected measurement in the question, “Does the selected voltage pass and what is downstream?”
+
+   CSV imports reject malformed quoting and invalid rows as a batch. The error identifies the CSV line when the parser detects broken quoting. Wrap labels containing commas in double quotes and double any quote inside the label.
 5. Compare the TMP116 check for the 2.00 V, 1.80 V and missing-voltage samples. These yield PASS, FAIL and UNKNOWN at the component. The separate illustrative board design window passes 1.80 V. Follow the citation to the original page and region, open **Execution trace**, and download the JSON report.
 
 The downloaded PDF is the only external input needed for the deterministic demonstration. After saving it locally, the workflow uses local services and frozen fixture data.

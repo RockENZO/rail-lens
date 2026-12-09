@@ -45,18 +45,24 @@ def upload_kind(payload):
 
 def parse_measurements(payload):
     try:
-        reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")))
-        if reader.fieldnames != CSV_HEADERS:
+        reader = csv.reader(io.StringIO(payload.decode("utf-8-sig"), newline=""), strict=True)
+        if next(reader, None) != CSV_HEADERS:
             raise ValueError("CSV headers must be rail,voltage,unit,ambient_c,label.")
         rows = []
-        for item in reader:
-            if len(rows) >= 100 or None in item:
+        for fields in reader:
+            if not fields:
+                continue
+            if len(rows) >= 100 or len(fields) != len(CSV_HEADERS):
                 raise ValueError("Use at most 100 rows with exactly five CSV fields.")
-            rows.append(Measurement.model_validate({key: value or None for key, value in item.items()}))
+            rows.append(Measurement.model_validate({
+                key: value or None for key, value in zip(CSV_HEADERS, fields, strict=True)
+            }))
         if not rows:
             raise ValueError("Provide at least one measurement.")
         return rows
-    except (UnicodeDecodeError, csv.Error, ValidationError) as error:
+    except csv.Error as error:
+        raise ValueError(f"Malformed measurement CSV at line {reader.line_num}: {error}.") from error
+    except (UnicodeDecodeError, ValidationError) as error:
         raise ValueError("Measurement CSV contains invalid UTF-8, a row shape, a unit or a value.") from error
 
 
