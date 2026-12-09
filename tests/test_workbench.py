@@ -31,6 +31,15 @@ def test_csv_validation_and_rank_fusion():
     assert rrf([[a, b], [b]], 2)[0]["document_id"] == "b"
 
 
+def test_measurement_csv_rejects_broken_quoting_and_preserves_valid_labels():
+    header = b"rail,voltage,unit,ambient_c,label\r\n"
+    valid = b'VDD,1.95,V,25,"bench, ""A"""\r\n'
+    assert parse_measurements(header + valid)[0].label == 'bench, "A"'
+    for broken in (b'"unterminated', b'"closed"x'):
+        with pytest.raises(ValueError, match="Malformed measurement CSV at line 3"):
+            parse_measurements(header + valid + b"VDD,2,V,25," + broken)
+
+
 def test_vision_alias_resolution_retains_ambiguity():
     data = json.loads(Path("demo/diagram.json").read_text())["extraction"]["records"]
     rail = next(row for row in data if row["id"] == "VDD")
@@ -145,6 +154,13 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
         assert client.get(f"/api/documents/{spec_id}/pages/1").content.startswith(b"\x89PNG")
         assert review(client, spec_id, "bad-version", source["candidates"]["records"]).status_code == 422
         assert review(client, spec_id, "SNOSD82D", source["candidates"]["records"]).status_code == 200
+
+        malformed = client.post(f"/api/boards/{board}/measurements/import", files={"file": (
+            "broken.csv", b'rail,voltage,unit,ambient_c,label\nVDD,1.95,V,25,valid\nVDD,2,V,25,"unfinished',
+        )})
+        assert malformed.status_code == 422
+        assert "Malformed measurement CSV" in malformed.json()["detail"]
+        assert client.get(f"/api/boards/{board}/measurements").json() == []
 
         submitted = client.post(f"/api/boards/{board}/measurements/import", files={"file": (
             "sample.csv", b"rail,voltage,unit,ambient_c,label\nVDD,1.95,V,25,nominal\nVDD,,,25,missing\n",
