@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import struct
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -44,13 +45,27 @@ def embeddings(texts: list[str], model: str, timeout: int = 60) -> list[list[flo
         return [hash_vector(text) for text in texts]
     response = ollama("/api/embed", {"model": model, "input": texts, "truncate": False}, timeout=timeout)
     rows = response.get("embeddings")
+    invalid = "Local embedding response failed validation."
     if not isinstance(rows, list) or len(rows) != len(texts) or any(
-        not isinstance(row, list) or not 1 <= len(row) <= 4096 or
-        any(not isinstance(x, (int, float)) or not math.isfinite(x) for x in row) or
-        not any(row) for row in rows
+        not isinstance(row, list) or not 1 <= len(row) <= 4096 for row in rows
     ) or len({len(row) for row in rows}) > 1:
-        raise ModelError("Local embedding response failed validation.")
-    return rows
+        raise ModelError(invalid)
+    vectors = []
+    for row in rows:
+        if any(type(value) not in (int, float) for value in row):
+            raise ModelError(invalid)
+        # pgvector stores float32 values. Normalize before writing to keep cosine norms finite.
+        format_string = f"={len(row)}f"
+        try:
+            values = struct.unpack(format_string, struct.pack(format_string, *row))
+        except (OverflowError, struct.error) as error:
+            raise ModelError(invalid) from error
+        norm = math.hypot(*values)
+        if not math.isfinite(norm) or norm == 0:
+            raise ModelError(invalid)
+        unit = struct.pack(format_string, *(value / norm for value in values))
+        vectors.append(list(struct.unpack(format_string, unit)))
+    return vectors
 
 
 @dataclass(frozen=True)

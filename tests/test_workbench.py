@@ -1,4 +1,5 @@
 import json
+import math
 from io import BytesIO
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ from backend.schemas import Extraction
 from backend.workbench.api import create_workbench, parse_measurements
 from backend.workbench.copilot import verify
 from backend.workbench.extraction import resolve_edge_references
-from backend.workbench.retrieval import ModelError, hash_vector, rrf
+from backend.workbench.retrieval import ModelError, embeddings, hash_vector, rrf
 from test_intake import sample_pdf
 
 
@@ -38,6 +39,22 @@ def test_measurement_csv_rejects_broken_quoting_and_preserves_valid_labels():
     for broken in (b'"unterminated', b'"closed"x'):
         with pytest.raises(ValueError, match="Malformed measurement CSV at line 3"):
             parse_measurements(header + valid + b"VDD,2,V,25," + broken)
+
+
+def test_embedding_validation_matches_pgvector_numeric_contract(monkeypatch):
+    def local_response(rows):
+        monkeypatch.setattr("backend.workbench.retrieval.ollama", lambda *args, **kwargs: {"embeddings": rows})
+
+    local_response([[3.0, 4.0]])
+    assert embeddings(["text"], "local")[0] == pytest.approx([0.6, 0.8])
+    local_response([[1e38, 1e-38]])
+    assert embeddings(["text"], "local") == [[1.0, 0.0]]
+    local_response([[1e38, 1e38], [1e-38, 1e-38]])
+    assert [math.hypot(*row) for row in embeddings(["a", "b"], "local")] == pytest.approx([1.0, 1.0])
+    for row in ([True, 1.0], [10**400], [1e100, 1.0], [1e-300], [float("nan")], [float("inf")]):
+        local_response([row])
+        with pytest.raises(ModelError, match="failed validation"):
+            embeddings(["text"], "local")
 
 
 def test_vision_alias_resolution_retains_ambiguity():
@@ -176,6 +193,15 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
         assert client.get(f"/api/boards/{board}/measurements").json()[0]["source_sha256"]
         hit = client.get("/api/search", params={"q": "TMP117", "revision": "SNOSD82D"}).json()["hits"][0]
         assert hit["document_id"] == spec_id
+
+        with monkeypatch.context() as models:
+            models.setenv("RAIL_LENS_EMBED_MODEL", "invalid-embedding-model")
+            models.setattr("backend.workbench.retrieval.ollama",
+                           lambda *args, **kwargs: {"embeddings": [[True, 1.0]]})
+            search = client.get("/api/search", params={"q": "TMP117", "mode": "ollama"})
+            assert search.status_code == 200
+            assert search.json()["hits"][0]["document_id"] == spec_id
+            assert search.json()["warning"] == "Semantic search unavailable. Returning keyword matches."
         assert client.get("/api/specifications", params={"part": "TMP117", "pin": "V+", "revision": "no-version"}).json() == []
         assert client.get(f"/api/boards/{board}/trace/VDD", params={"direction": "upstream"}).json()["paths"][-1] == [
             "VDD", "U0", "VIN"
