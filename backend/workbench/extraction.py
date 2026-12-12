@@ -12,6 +12,7 @@ from pydantic import HttpUrl
 from ..adapters import OllamaExtractor, TemplateExtractor
 from ..main import build_intake
 from ..schemas import Component, Edge, Evidence, Extraction, Interval, Rail, Region, Spec
+from .kicad import build_xml
 from .retrieval import ModelError, chunks_for, embedding_model, embeddings
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -136,9 +137,15 @@ def process_job(store, job):
         return
     extractor = WorkbenchVision(model_name, bounded_vision=True) if mode == "ollama" else OfflineExtractor(job["sha256"])
     try:
-        intake = build_intake(job["content"], job["filename"],
-                              HttpUrl(job["public_url"]) if job["public_url"] else None,
-                              job["supplied_revision"], job["focus_page"], extractor, job["id"], max_file=MAX_WORKBENCH_FILE)
+        if job["content"].removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+            intake = build_xml(job)
+        else:
+            intake = build_intake(job["content"], job["filename"],
+                                  HttpUrl(job["public_url"]) if job["public_url"] else None,
+                                  job["supplied_revision"], job["focus_page"], extractor, job["id"], max_file=MAX_WORKBENCH_FILE)
+    except ValueError as error:
+        store.fail(job, str(error)[:300] if type(error) is ValueError else "Invalid XML fields or record limits.")
+        return
     except HTTPException as error:
         store.fail(job, str(error.detail))
         return

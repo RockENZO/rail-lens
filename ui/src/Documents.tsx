@@ -1,3 +1,4 @@
+import {NetView} from './NetView';
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {api,message,post,upload} from './api';
@@ -42,7 +43,7 @@ export function Documents({documents,selected,citation,mode,reload,select}:Props
     <aside className="panel library">
       <h2>Source library</h2>
       <form className="stack" onSubmit={send}>
-        <label>Document<input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg" required /></label>
+        <label>Document<input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.xml" required /></label>
         <label>Public source URL<input name="public_url" type="url" placeholder="https://…" /></label>
         <div className="pair">
           <label>Revision<input name="revision" placeholder="Detect from PDF" /></label>
@@ -61,7 +62,7 @@ export function Documents({documents,selected,citation,mode,reload,select}:Props
     <section className="panel document">
       {document?.id === selected ? <DocumentDetails key={document.id+"-"+JSON.stringify(citation)} citation={citation} document={document}
         approved={next => {setDocument(next); void reload().catch(error => setError(message(error)));}} /> :
-        <div className="empty"><h2>Review source evidence</h2><p>Upload a datasheet or power diagram, or choose a source in the library.</p></div>}
+        <div className="empty"><h2>Review source evidence</h2><p>Upload a datasheet, KiCad XML or power diagram, or choose a source in the library.</p></div>}
     </section>
   </section>;
 }
@@ -135,7 +136,8 @@ function ReviewForm({document,citation,approved}:{document:DocumentRow; citation
         <p key={warning}>{warning}</p>)}
     </details>}
     <div className="review-grid">
-      <EvidenceView id={document.id} total={intake.pages.length} page={page} onPage={setPage} evidence={current?.evidence ?? citation} />
+      {intake.nets?.length ? <NetView intake={intake} id={document.id} selected={selected}
+        select={setSelected} evidence={current?.evidence ?? citation}/> : <EvidenceView id={document.id} total={intake.pages.length} page={page} onPage={setPage} evidence={current?.evidence ?? citation} />}
       <div>
         <label>Evidence record<select value={selected||''} onChange={event => {
           const value = records.find(candidate => candidate.id===event.target.value);
@@ -147,7 +149,7 @@ function ReviewForm({document,citation,approved}:{document:DocumentRow; citation
         <form onSubmit={review} className="stack">
           <label>{document.packet ? 'Accepted records' : 'Review records (JSON)'}
             <textarea rows={13} spellCheck={false} value={text} onChange={event=>setText(event.target.value)}
-              readOnly={!!document.packet} /></label>
+              readOnly={!!document.packet || !!intake.nets?.length} /></label>
           {document.packet ? <p role="status">Approved by {document.packet.reviewer} · {revision}</p> :
             <>
               <div className="pair">

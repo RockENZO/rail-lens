@@ -1,4 +1,4 @@
-# Interview learning guide
+# Engineering learning guide
 
 Use one pass/fail/unknown walkthrough as the thread connecting the modules. The [architecture diagram](architecture-workbench.md) shows the data flow and the [evaluation report](evaluation.md) distinguishes the evidence for each claim.
 
@@ -107,3 +107,15 @@ Sources and independent labels → isolated namespace → real API or browser ex
 5. How would you stratify a held-out hardware document benchmark?
 
 **Live coding exercise.** Score a labeled set of directed edges with duplicated and reversed predictions. Report precision, recall and a failure attribution table for missing references and wrong pin labels.
+
+## 2.5 · From incidence to verification
+
+Follow the [architecture and complexity walkthrough](architecture-workbench.md#kicad-xml-boundary) and [paired study](evaluation.md#paired-sensor-study). Start at parse and build_xml in [kicad.py](../backend/workbench/kicad.py). Trace the V+ terminal into [NetView](../ui/src/NetView.tsx), [review](../backend/workbench/api.py) and [supply_index](../backend/workbench/copilot.py). Compare score in [evaluate_sensor.py](../scripts/evaluate_sensor.py) with [the labeled samples](../evaluation/sensor-labels.json).
+
+1. Why use a net with k terminals instead of k(k−1)/2 pairwise links?
+2. Which identity survives two pins having the same function?
+3. Why can an accurate arrow still fail the typed-edge metric?
+4. Why can a component pass when the board window is unknown?
+5. Which failure modes would a second independently sourced board reveal?
+
+Exercises: implement a read-only index from terminal to net and test duplicates across nets. Then compute edge precision with and without endpoint kinds from the saved predictions. Explain which metric catches misclassified rails. Finally add a mixed passive load in a test and confirm no power edge reaches the verifier.

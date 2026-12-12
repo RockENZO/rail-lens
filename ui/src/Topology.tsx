@@ -1,17 +1,17 @@
 import {useEffect,useMemo,useRef} from 'react';
 import type {Candidate} from './api';
 
-export function Topology({records,active,affected,select}:{
-  records:Candidate[]; active:string; affected:string[]; select:(id:string)=>void;
+export function Topology({records,active,affected,select,logical}:{
+  logical?:boolean; records:Candidate[]; active:string; affected:string[]; select:(id:string)=>void;
 }) {
   const layer = useRef<HTMLCanvasElement>(null);
   const nodes = useMemo(() => records.filter(row => row.kind==='rail'||row.kind==='component'),[records]);
   const edges = useMemo(() => records.filter(row => row.kind==='edge'),[records]);
   const positions = useMemo(() => new Map(nodes.map((node,index) => {
-    const evidence=node.evidence.region;
+    const evidence=logical ? null : node.evidence.region;
     return [node.id, evidence ? [(evidence.left+evidence.right)/2,(evidence.top+evidence.bottom)/2] :
       [(index%4+1)/5, (Math.floor(index/4)+1)/(Math.ceil(nodes.length/4)+1)]];
-  })),[nodes]);
+  })),[nodes,logical]);
 
   useEffect(() => {
     const canvas=layer.current;
@@ -48,7 +48,7 @@ export function Topology({records,active,affected,select}:{
 
   return <>
     <div className="graph-scroll">
-      <div className="graph" aria-label="Power topology">
+      <div className="graph" style={logical?{height:Math.max(220,100*(1+Math.ceil(nodes.length/4)))}:undefined} aria-label="Power topology">
         <canvas ref={layer} aria-hidden="true"/>
         {nodes.map(node=>{
           const [x,y]=positions.get(node.id)!;

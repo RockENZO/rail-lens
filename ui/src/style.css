@@ -74,3 +74,10 @@ pre { max-height:360px; overflow:auto; background:#eef3f5; border-radius:6px; pa
   .repo { margin-left:0; }
   .tabs { flex-wrap:wrap; }
 }
+
+.net-view { min-width:0; overflow-wrap:anywhere; }
+.net-view pre { white-space:pre-wrap; }
+.net-map { overflow:auto; max-height:340px; background:#f5fafc; margin-bottom:12px; }
+.net-map svg { display:block; max-width:none; font:13px monospace; }
+.net-map g[role=button] { cursor:pointer; }
+.net-map g:focus rect { stroke:#c07905; stroke-width:4; }

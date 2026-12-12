@@ -1,0 +1,138 @@
+{
+  "model": "qwen3.8:27b-mlx",
+  "pdf": "93cd03c207c2871918ef9341a4baf189e2c0ea9a795673a7011e367c4e75c1c0",
+  "retrieved_ordinals": [
+    -1,
+    48,
+    53,
+    229,
+    54,
+    55
+  ],
+  "samples": [
+    {
+      "mV": 1900,
+      "ambient_c": 25,
+      "expected": "pass",
+      "rag": "pass",
+      "tool": "pass"
+    },
+    {
+      "mV": 1899,
+      "ambient_c": 25,
+      "expected": "fail",
+      "rag": "unknown",
+      "tool": "fail"
+    },
+    {
+      "mV": 5500,
+      "ambient_c": 150,
+      "expected": "pass",
+      "rag": "unknown",
+      "tool": "pass"
+    },
+    {
+      "mV": 5501,
+      "ambient_c": 25,
+      "expected": "fail",
+      "rag": "unknown",
+      "tool": "fail"
+    },
+    {
+      "mV": 2000,
+      "ambient_c": null,
+      "expected": "unknown",
+      "rag": "unknown",
+      "tool": "unknown"
+    },
+    {
+      "mV": null,
+      "ambient_c": 25,
+      "expected": "unknown",
+      "rag": "unknown",
+      "tool": "unknown"
+    }
+  ],
+  "xml": {
+    "sha256": "5b4020c4749be068407967dee356668f6d8708e137ea69da144b8e95c4d63f7f",
+    "components": {
+      "matched": 2,
+      "expected": 2,
+      "predicted": 2
+    },
+    "edges": {
+      "matched": 2,
+      "expected": 2,
+      "predicted": 2
+    },
+    "predicted_components": [
+      [
+        "U7",
+        "REG-DEMO"
+      ],
+      [
+        "U9",
+        "TMP116"
+      ]
+    ],
+    "predicted_edges": [
+      [
+        "component",
+        "U7",
+        "rail",
+        "VDD",
+        "OUT"
+      ],
+      [
+        "rail",
+        "VDD",
+        "component",
+        "U9",
+        "V+"
+      ]
+    ]
+  },
+  "vision": {
+    "sha256": "45415900abce1bdc3bd7ac1a76e411bfe4a1c813213a9e5699d96ee63886ed55",
+    "components": {
+      "matched": 2,
+      "expected": 2,
+      "predicted": 3
+    },
+    "edges": {
+      "matched": 0,
+      "expected": 2,
+      "predicted": 2
+    },
+    "predicted_components": [
+      [
+        "U7",
+        "REG-DEMO"
+      ],
+      [
+        "VDD",
+        null
+      ],
+      [
+        "U9",
+        "TMP116"
+      ]
+    ],
+    "predicted_edges": [
+      [
+        "component",
+        "U7",
+        "component",
+        "VDD",
+        "OUT"
+      ],
+      [
+        "component",
+        "VDD",
+        "component",
+        "U9",
+        "V+"
+      ]
+    ]
+  }
+}

@@ -126,6 +126,25 @@ test('public datasheet and original board survive restart and produce grounded o
     await expect(page.getByLabel('Evidence region')).toBeVisible();
     await page.setViewportSize({width:390,height:844});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+    await page.setViewportSize({width:1280,height:900});
+    await page.getByLabel('Document',{exact:true}).setInputFiles(root+'demo/sensor.xml');
+    await page.getByRole('button',{name:'Upload source'}).click();
+    await page.getByRole('button',{name:'Inspect U9'}).click();
+    await expect(page.getByLabel('XML connectivity').getByText(/U9.2 · V/)).toBeVisible();
+    await page.getByLabel('Reviewer',{exact:true}).fill('Browser reviewer');
+    await page.getByRole('button',{name:'Approve reviewed records'}).click();
+    await expect(page.getByText('Approved by Browser reviewer · A')).toBeVisible();
+    await page.getByRole('button',{name:'Board & copilot'}).click();
+    await page.getByLabel('Approved board').selectOption({label:'sensor.xml · A'});
+    await page.getByRole('button',{name:'U9 TMP116'}).waitFor();
+    await page.getByLabel('Measurement CSV').setInputFiles(root+'demo/measurements.csv');
+    await page.getByRole('button',{name:'Import measurements'}).click();
+    await measurement.selectOption({label:'Droop bench sample · 1.8 V'});
+    await page.getByRole('button',{name:'Ask copilot'}).click();
+    await expect(answer.getByText(/TMP116 · V[+]: FAIL/)).toBeVisible();
+    await expect(answer.getByText(/Potential downstream impact: VDD → U9/)).toBeVisible();
+    await page.getByRole('button',{name:'View XML evidence · VDD'}).click();
+    await expect(page.getByLabel('XML connectivity').locator('pre')).toContainText('/export/nets/net[1] 1 VDD');
     expect(errors).toEqual([]);
   } catch(error) {
     console.error(logs.join('').slice(-2500));

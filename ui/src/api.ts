@@ -10,6 +10,7 @@ export type ListRow = {
   error:string|null; attempts:number; board:boolean; revision:string|null;
 };
 export type Intake = {
+  nets?:Net[];
   source:{id:string; filename:string; revision:string|null; sha256:string};
   pages:{number:number; text:string}[];
   candidates:{records:Candidate[]; warnings:string[]};
@@ -50,3 +51,8 @@ export function upload<T>(path:string, data:FormData):Promise<T> {
 export function message(error:unknown) {
   return error instanceof Error ? error.message : 'Unexpected workbench error.';
 }
+
+export type Net = {
+  code:string; name:string; rail_id:string|null;
+  terminals:{ref:string; number:string; function:string|null; role:string|null; locator:string}[];
+};

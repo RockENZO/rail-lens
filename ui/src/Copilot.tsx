@@ -130,7 +130,11 @@ function BoardTools({board,mode,openEvidence}:{
   }
 
   return <>
-    <Topology records={packet.records} active={node} affected={direction==='downstream'?[...new Set(paths.flatMap(path=>path.slice(1)))]:[]} select={selectNode}/>
+    <Topology logical={!!board.intake?.nets?.length} records={packet.records} active={node} affected={direction==='downstream'?[...new Set(paths.flatMap(path=>path.slice(1)))]:[]} select={selectNode}/>
+    {!!board.intake?.nets?.length && node && <button onClick={()=>openEvidence({
+      document_id:board.id, revision:packet.source.revision,
+      ...packet.records.find(row=>row.id===node)!.evidence
+    })}>View XML evidence · {node}</button>}
     <div className="toolbar">
       <button disabled={busy} type="button" onClick={()=>void doTrace('upstream')}>Trace upstream</button>
       <button disabled={busy} type="button" onClick={()=>void doTrace('downstream')}>Trace downstream</button>

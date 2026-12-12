@@ -100,7 +100,7 @@ uv run --locked python -m pytest -q
 npm test
 ~~~
 
-## Five technical interview questions
+## Five technical questions
 
 1. Where do you draw the trust boundary between model output and an electrical check? Explain what the schema validates and what a human can validate from the source.
 2. How do you preserve exact source identity and cite a row across document revisions? Walk through the file hash, revision, page number and normalized coordinates.
