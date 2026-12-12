@@ -1,0 +1,8 @@
+{
+  "components": [["U7","REG-DEMO"],["U9","TMP116"]],
+  "edges": [["component","U7","rail","VDD","OUT"],["rail","VDD","component","U9","V+"]],
+  "samples": [
+    [1900,25,"pass"],[1899,25,"fail"],[5500,150,"pass"],
+    [5501,25,"fail"],[2000,null,"unknown"],[null,25,"unknown"]
+  ]
+}

@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse
 from .adapters import AdapterError, Extractor, OllamaExtractor, TemplateExtractor
 from .documents import MAX_FILE, Document, DocumentError, extract_image, extract_pdf, revision_from_headers
 from .review import approve
-from .schemas import Approved, Extraction, Label, Page, Review, Model, Source
+from .schemas import Approved, Extraction, Label, Net, Page, Review, Model, Source
 
 MAX_REQUEST = MAX_FILE + 64 * 1024
 MAX_DOCUMENTS = 8
@@ -25,6 +25,7 @@ class Intake(Model):
     pages: tuple[Page, ...]
     candidates: Extraction
     extractor: str
+    nets: tuple[Net, ...] = ()
 
 
 def build_intake(

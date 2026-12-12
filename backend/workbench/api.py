@@ -26,6 +26,7 @@ from .contracts import Measurement, Mode, Question
 from .copilot import answer, engine, verify
 from .extraction import MAX_WORKBENCH_FILE, worker
 from .store import Store
+from .kicad import MAX_XML
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DSN = "postgresql://rail:rail-local@127.0.0.1:55432/rail"
@@ -40,7 +41,9 @@ def upload_kind(payload):
         return "image/png"
     if payload.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
-    raise HTTPException(415, "Upload a PDF, PNG or JPEG.")
+    if payload.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+        return "application/xml"
+    raise HTTPException(415, "Upload a PDF, PNG, JPEG or KiCad XML.")
 
 
 def parse_measurements(payload):
@@ -133,7 +136,12 @@ def create_workbench(dsn: str | None = None):
         data = file.file.read(MAX_WORKBENCH_FILE + 1)
         if len(data) > MAX_WORKBENCH_FILE:
             raise HTTPException(413, "Maximum document size is 12 MiB.")
-        upload_kind(data)
+        if upload_kind(data) == "application/xml":
+            if len(data) > MAX_XML:
+                raise HTTPException(413, "Maximum XML size is 1 MiB.")
+            if focus_page not in (None, 1):
+                raise HTTPException(422, "XML uses one virtual page.")
+            mode = "offline"
         if public_url and (public_url.username or public_url.password):
             raise HTTPException(422, "Remove credentials from the source URL.")
         id = uuid4().hex
@@ -165,6 +173,8 @@ def create_workbench(dsn: str | None = None):
             raise HTTPException(404, "Source page not found.")
         content = store.source(id)["content"]
         mime = upload_kind(content)
+        if mime == "application/xml":
+            return Response(document["intake"]["pages"][0]["text"], media_type="text/plain")
         if mime != "application/pdf":
             return Response(extract_image(content).image_png, media_type="image/png")
         try:
@@ -191,6 +201,8 @@ def create_workbench(dsn: str | None = None):
             raise HTTPException(409, "Only an unreviewed completed intake can be approved.")
         intake = Intake.model_validate(row["intake"])
         try:
+            if intake.source.format == "kicad" and request.records != intake.candidates.records:
+                raise ValueError("XML records must match the export. Correct the source and reimport.")
             approval = approve(intake.source, len(intake.pages), request)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error

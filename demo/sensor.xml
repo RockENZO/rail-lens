@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<export version="E">
+  <design><source>sensor.kicad_sch</source><sheet number="1"><title_block><rev>A</rev></title_block></sheet></design>
+  <components>
+    <comp ref="U7"><value>REG-DEMO</value></comp>
+    <comp ref="U9"><value>TMP116</value></comp>
+  </components>
+  <nets>
+    <net code="1" name="VDD">
+      <node ref="U7" pin="1" pinfunction="OUT" pintype="power_out"/>
+      <node ref="U9" pin="2" pinfunction="V+" pintype="power_in"/>
+    </net>
+    <net code="2" name="/ALERT">
+      <node ref="U9" pin="3" pinfunction="ALERT" pintype="open_collector"/>
+    </net>
+  </nets>
+</export>

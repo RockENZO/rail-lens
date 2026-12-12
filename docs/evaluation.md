@@ -60,3 +60,24 @@ uv run --locked python -m scripts.evaluate_workbench /path/to/public-pdfs --mode
 ~~~
 
 The browser and evaluation runners use separate temporary PostgreSQL schemas. The API regression also tests invalid uploads, ambiguous references, missing specifications, conflicting approvals, invalid units, a simulated model timeout and persisted measurements. The Ollama evaluation uses real providers when configured. It does not substitute mocked successes for the live score. See [workbench setup](workbench.md) for model configuration.
+
+## Paired sensor study
+
+[Labels](../evaluation/sensor-labels.json) were specified separately from the parser and model output. [Results](../evaluation/sensor-results.json) contain input hashes, retrieved chunk ordinals, predicted tuples and every verdict. The original [image](../demo/sensor.png) and [XML](../demo/sensor.xml) describe the same supply path. Only XML includes an extra signal net. Score the two shared directed edges by both endpoint kinds and labels, direction and function. Score components by reference and value before review.
+
+| Input | Correct components / predicted | Correct typed edges / predicted |
+| --- | --- | --- |
+| Local qwen3.8:27b-mlx image | 2/3 | 0/2 |
+| XML | 2/2 | 2/2 |
+
+Both reference components were found. The model found both arrows and pin tokens but classified VDD as a component, invalidating both typed edges. The XML carries explicit roles. This compares two available representations of one fixture, with no evidence of general accuracy on production exports.
+
+For six separately labeled U9 samples, local retrieval plus model generation matched 3/6 and the verification tool matched 6/6. The model abstained at 1899, 5500 and 5501 mV. Both handled absent temperature and absent voltage. The retrieval arm sends six offline hybrid chunks from the approved TMP116 document, including its reviewed row, to structured_model at temperature zero without tools. The tool arm calls /api/verify on the reviewed XML using exact lookup against the same approved document. This isolates verdicts, excluding planning, prose and citations. Differences include context selection. One run and six illustrative cases cannot establish statistical superiority.
+
+With PostgreSQL, Ollama and the pinned tmp116.pdf from the corpus above, run from the repository root:
+
+~~~sh
+RAIL_LENS_OLLAMA_MODEL=qwen3.8:27b-mlx uv run --locked python -m scripts.evaluate_workbench /path/to/public-pdfs --sensor
+~~~
+
+[Runner](../scripts/evaluate_sensor.py) uses an isolated database schema, fixture approvals for scoring, and live vision and text calls. Model outputs can vary. Recheck hashes before comparing runs. The local regression run passed 30 Python tests including PostgreSQL, 5 Node tests and one Chromium workflow spanning both boards, with a separate TypeScript production build. [Parser tests](../tests/test_kicad.py), [API tests](../tests/test_workbench.py) and [browser workflow](../ui/e2e/workbench.spec.ts) cover distinct layers.

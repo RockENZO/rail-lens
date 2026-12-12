@@ -127,7 +127,7 @@ class Page(Model):
 class Source(Model):
     id: str
     filename: Label
-    format: Literal["pdf", "image"]
+    format: Literal["pdf", "image", "kicad"]
     sha256: str
     public_url: HttpUrl | None
     revision: Label | None
@@ -146,3 +146,18 @@ class Approved(Model):
     reviewer: Label
     reviewed_at: str
     records: tuple[Record, ...]
+
+
+class Terminal(Model):
+    ref: Identifier
+    number: Label
+    function: Label | None
+    role: Label | None
+    locator: Label
+
+
+class Net(Model):
+    code: Label
+    name: Label
+    terminals: tuple[Terminal, ...]
+    rail_id: Identifier | None

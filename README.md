@@ -33,4 +33,8 @@ Phase 2.1 adds a local FastAPI intake for public PDFs and PNG/JPEG diagrams, a p
 
 The React workbench integrates document upload and evidence review, PostgreSQL/pgvector, topology, bench measurements, grounded troubleshooting, and report export. It runs locally alongside the original static demo.
 
-[Run the workbench](docs/workbench.md) · [Architecture](docs/architecture-workbench.md) · [Roadmap](docs/roadmap.md) · [Evaluation](docs/evaluation.md) · [Interview learning guide](docs/learning-guide.md)
+[Run the workbench](docs/workbench.md) · [Architecture](docs/architecture-workbench.md) · [Roadmap](docs/roadmap.md) · [Evaluation](docs/evaluation.md) · [Engineering learning guide](docs/learning-guide.md)
+
+### 2.5 · Deterministic hardware intelligence
+
+[Import a KiCad XML netlist](docs/workbench.md#kicad-xml-walkthrough) in the persistent local workbench. Inspect numbered terminals in a selectable SVG, review proposed power paths, and check measurements against approved datasheet limits. The [paired evaluation](docs/evaluation.md#paired-sensor-study) includes real local model outputs and a deterministic baseline.

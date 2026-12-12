@@ -177,6 +177,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("documents", type=Path)
     cli.add_argument("--mode", choices=["offline", "ollama"], default="offline")
+    cli.add_argument("--sensor", action="store_true", help="Run paired live sensor comparison")
     args = cli.parse_args()
     dsn = os.environ.get("RAIL_LENS_DATABASE_URL", DEFAULT_DSN)
     schema = "rail_eval_" + uuid4().hex
@@ -186,7 +187,11 @@ def main():
         try:
             with TestClient(create_workbench(make_conninfo(dsn, options=f"-csearch_path={schema},public")),
                             base_url="http://localhost") as client:
-                result = run_corpus(client, args.documents, args.mode)
+                if args.sensor:
+                    from scripts.evaluate_sensor import run
+                    result = run(client, args.documents / "tmp116.pdf")
+                else:
+                    result = run_corpus(client, args.documents, args.mode)
             print(json.dumps(result, indent=2))
         finally:
             db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))

@@ -45,4 +45,14 @@ Uploads accept PDFs, PNG and JPEG up to 12 MiB, with at most 100 PDF pages. If t
 
 ## Verification
 
-Use [evaluation and reliability](evaluation.md) for measured results, and [learning guide](learning-guide.md) for the architecture and interview exercises.
+Use [evaluation and reliability](evaluation.md) for measured results, and [learning guide](learning-guide.md) for the architecture and exercises.
+
+## KiCad XML walkthrough
+
+1. Start the persistent workbench above. Complete the TMP116 PDF review in step 1, including its public URL. Use the pinned revision from the [evaluation](evaluation.md). The static example and standalone intake remain unchanged.
+2. Upload [sensor.xml](../demo/sensor.xml) in Sources. This original, hand-authored KiCad-style example uses illustrative pin numbers and a fictional regulator. It is a logic fixture only. XML always uses offline processing even with Local Ollama selected.
+3. Select U9 with the mouse or keyboard. Check the value TMP116 against the intended part and inspect terminal 2 (V+) on VDD. The separate /ALERT net stays undirected. Compare the numbered XML locators with **Download original**. Confirm the proposed source U7 and sink U9. Leave incorrect mappings pending and import a corrected export. Approval accepts the complete mapping unchanged.
+4. Approve revision A. Select sensor.xml in Board & copilot, then VDD. Trace upstream to U7 and downstream to U9. **View XML evidence** returns to the normalized row. Import [measurements.csv](../demo/measurements.csv) and ask the default voltage question for each sample. Expect PASS, FAIL and UNKNOWN at U9 respectively. The board window stays UNKNOWN because XML supplies no design limits.
+5. Follow the specification citation to page 4. A missing approved part/pin match also yields UNKNOWN. Connectivity-only uploads stay in Sources even after approval.
+
+Use UTF-8 XML up to 1 MiB, export D or E with named nets, unique component references, component values and numbered nodes. Enter a revision when absent. Limits are 500 connected terminals, 100 distinct functions per component and 120 total candidate records including proposed rails and edges. Only connected pin numbers are available. For hierarchical names like /PWR use the displayed rail ID (e.g. net.1) in CSV. Native schematic and PCB files, physical geometry and routing are outside this importer.

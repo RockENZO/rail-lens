@@ -258,3 +258,21 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
         fallback = client.post("/api/ask", json={**request, "mode": "ollama"}).json()
         assert fallback["mode"] == {"planning": "offline", "explanation": "offline"}
         assert "timed out" in fallback["warnings"][0]
+
+
+def test_kicad_review_and_restart(dsn):
+    raw = Path("demo/sensor.xml").read_bytes()
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as client:
+        broken = client.post("/api/documents", files={"file": ("bad.xml", b"<export>")}).json()["id"]
+        assert wait_document(client, broken)["status"] == "failed"
+        board, data = intake(client, "sensor.xml", raw, {"mode": "ollama"})
+        records = data["candidates"]["records"]
+        assert client.get(f"/api/boards/{board}/trace/VDD").status_code == 409
+        assert review(client, board, "A", records[:-1]).status_code == 422
+        assert review(client, board, "A", records).status_code == 200
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as client:
+        assert "U9.2" in client.get(f"/api/documents/{board}/pages/1").text
+        assert client.get(f"/api/boards/{board}/trace/VDD").json()["paths"] == [["VDD", "U9"]]
+        result = client.post("/api/verify", json=dict(board_id=board, rail="VDD", question="Voltage?")).json()
+        assert result["blockers"][0]["pin"] == "V+"
+        assert all(r["status"] == "unknown" for r in result["results"])
