@@ -8,6 +8,7 @@ from ..main import Intake
 from ..schemas import Component, Edge, Evidence, Extraction, Net, Page, Rail, Region, Source, Terminal, TextBlock
 
 MAX_XML = 1024 * 1024
+RECORD_ID = re.compile(r"[A-Za-z0-9_.+-]{1,64}")
 
 
 def required(value):
@@ -65,6 +66,31 @@ def parse(raw):
     return parts, nets, next(iter(revisions), None)
 
 
+def rail_ids(parts, nets):
+    """Reserve original names before giving colliding names stable fallbacks."""
+    occupied = set(parts) | {".", ".."}
+    occupied.update(
+        f"link.{i}.{j}"
+        for i, net in enumerate(nets, 1)
+        for j in range(1, len(net.terminals) + 1)
+    )
+    preferred = {
+        i: net.name for i, net in enumerate(nets, 1)
+        if RECORD_ID.fullmatch(net.name) and net.name not in occupied
+    }
+    occupied.update(preferred.values())
+    for i in range(1, len(nets) + 1):
+        if i not in preferred:
+            candidate = f"net.{i}"
+            suffix = 0
+            while candidate in occupied:
+                suffix += 1
+                candidate = f"net.{i}.{suffix}"
+            preferred[i] = candidate
+            occupied.add(candidate)
+    return preferred
+
+
 def build_xml(job):
     parts, nets, rev = parse(job["content"])
     if rev and job["supplied_revision"] and rev != job["supplied_revision"]:
@@ -82,13 +108,14 @@ def build_xml(job):
     blocks = []
 
     def cite(text):
+        text = " ".join(text.split())
         index = len(blocks)
         region = Region(left=0, right=1, top=index / height, bottom=(index + 1) / height)
         blocks.append(TextBlock(region=region, text=text))
         return Evidence(page=1, region=region, excerpt=text[:200])
 
     records = []
-    used = set(parts)
+    ids = rail_ids(parts, nets)
     for i, (ref, part) in enumerate(parts.items(), 1):
         pins = tuple(dict.fromkeys(p.function for p in by_ref[ref] if p.function))
         records.append(Component(kind="component", id=ref, label=ref, part=part, pins=pins,
@@ -100,11 +127,8 @@ def build_xml(job):
                     and set(roles) == {"power_out", "power_in"}
                     and len({p.ref for p in net.terminals}) == len(net.terminals)
                     and all(p.function and counts[p.ref, p.function] == 1 for p in net.terminals))
-        rail = net.name if re.fullmatch(r"[A-Za-z0-9_.+-]{1,64}", net.name) else f"net.{i}"
+        rail = ids[i]
         if eligible:
-            if rail in used or rail in {".", ".."}:
-                raise ValueError("Rail identifier collision.")
-            used.add(rail)
             nets[i-1] = net.model_copy(update={"rail_id": rail})
             records.append(Rail(kind="rail", id=rail, label=net.name, voltage=None, nominal=None,
                                 unit=None, evidence=evidence))
