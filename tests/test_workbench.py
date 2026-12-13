@@ -260,19 +260,20 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
         assert "timed out" in fallback["warnings"][0]
 
 
-def test_kicad_review_and_restart(dsn):
-    raw = Path("demo/sensor.xml").read_bytes()
+@pytest.mark.parametrize(("net_name", "rail_id"), [("VDD", "VDD"), ("link.1.1", "net.1")])
+def test_kicad_review_and_restart(dsn, net_name, rail_id):
+    raw = Path("demo/sensor.xml").read_bytes().replace(b'name="VDD"', f'name="{net_name}"'.encode())
     with TestClient(create_workbench(dsn), base_url="http://localhost") as client:
         broken = client.post("/api/documents", files={"file": ("bad.xml", b"<export>")}).json()["id"]
         assert wait_document(client, broken)["status"] == "failed"
         board, data = intake(client, "sensor.xml", raw, {"mode": "ollama"})
         records = data["candidates"]["records"]
-        assert client.get(f"/api/boards/{board}/trace/VDD").status_code == 409
+        assert client.get(f"/api/boards/{board}/trace/{rail_id}").status_code == 409
         assert review(client, board, "A", records[:-1]).status_code == 422
         assert review(client, board, "A", records).status_code == 200
     with TestClient(create_workbench(dsn), base_url="http://localhost") as client:
         assert "U9.2" in client.get(f"/api/documents/{board}/pages/1").text
-        assert client.get(f"/api/boards/{board}/trace/VDD").json()["paths"] == [["VDD", "U9"]]
-        result = client.post("/api/verify", json=dict(board_id=board, rail="VDD", question="Voltage?")).json()
+        assert client.get(f"/api/boards/{board}/trace/{rail_id}").json()["paths"] == [[rail_id, "U9"]]
+        result = client.post("/api/verify", json=dict(board_id=board, rail=rail_id, question="Voltage?")).json()
         assert result["blockers"][0]["pin"] == "V+"
         assert all(r["status"] == "unknown" for r in result["results"])
