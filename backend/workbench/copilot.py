@@ -2,6 +2,7 @@ import json
 import os
 import re
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 from subprocess import PIPE, TimeoutExpired, run
 from time import perf_counter
@@ -70,8 +71,12 @@ def supply_index(store, board, rail, revision):
 
 
 def verify(store, board, request, measurement=None):
-    specs, blockers = supply_index(store, board, request.rail, request.revision)
-    result = engine("verify_voltage", board, request.rail, specs, measurement)
+    return verify_resolved(board, request.rail, supply_index(store, board, request.rail, request.revision), measurement)
+
+
+def verify_resolved(board, rail, resolved, measurement):
+    specs, blockers = resolved
+    result = engine("verify_voltage", board, rail, specs, measurement)
     return {**result, "blockers": blockers}
 
 
@@ -189,10 +194,16 @@ def answer(store, board, request: Question, measurements: list[dict], sample):
             modes["planning"] = "ollama"
         except ModelError as error:
             warnings.append(f"Planning failed. {error} Using offline routing.")
+
+    @cache
+    def resolved_specs():
+        return supply_index(store, board, request.rail, request.revision)
+
+    def verify_sample(row):
+        return verify_resolved(board, request.rail, resolved_specs(), row)
+
     def analyse_samples():
-        samples = [
-            {"sample": row, "analysis": verify(store, board, request, row)} for row in measurements[:12]
-        ]
+        samples = [{"sample": row, "analysis": verify_sample(row)} for row in measurements[:12]]
         total = measurements[0]["scoped_total"] if measurements else 0
         return {"samples": samples, "total": total, "omitted": max(0, total - len(samples))}
 
@@ -201,7 +212,7 @@ def answer(store, board, request: Question, measurements: list[dict], sample):
         "lookup_component_spec": lambda: store.specs(request.part, request.pin, request.revision) if request.part else [],
         "trace_upstream": lambda: engine("trace_upstream", board, request.rail),
         "trace_downstream": lambda: engine("trace_downstream", board, request.rail),
-        "verify_voltage": lambda: verify(store, board, request, sample),
+        "verify_voltage": lambda: verify_sample(sample),
         "analyse_measurements": analyse_samples,
         "generate_review_report": lambda: {"format": "json", "board_id": request.board_id},
     }
@@ -234,6 +245,15 @@ def answer(store, board, request: Question, measurements: list[dict], sample):
             refs.extend(row["evidence"] for row in output["results"] if row.get("evidence"))
         if name == "verify_voltage" and sample and sample.get("source_sha256"):
             refs.append({"type": "measurement_log", "sha256": sample["source_sha256"], "sample_id": sample["id"]})
+        if name == "analyse_measurements" and output:
+            for item in output["samples"]:
+                for result in item["analysis"]["results"]:
+                    evidence = result.get("evidence")
+                    if evidence and evidence not in refs:
+                        refs.append(evidence)
+                row = item["sample"]
+                if row.get("source_sha256"):
+                    refs.append({"type": "measurement_log", "sha256": row["source_sha256"], "sample_id": row["id"]})
         if name == "lookup_component_spec" and output:
             refs.extend({"document_id": row["document_id"], **row["body"]["evidence"]} for row in output)
         trace.append({"tool": name, "arguments": arguments[name], "output": output,

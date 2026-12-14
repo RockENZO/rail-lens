@@ -19,6 +19,7 @@ from backend.workbench.api import create_workbench, parse_measurements
 from backend.workbench.copilot import verify
 from backend.workbench.extraction import resolve_edge_references
 from backend.workbench.retrieval import ModelError, embeddings, hash_vector, rrf
+from backend.workbench.store import Store
 from test_intake import sample_pdf
 
 
@@ -234,8 +235,27 @@ def test_persistent_workflow_and_conflicts(dsn, monkeypatch):
                 "".join(f"VDD,1.95,V,25,new {i}\n" for i in range(12))).encode()
         assert client.post(f"/api/boards/{board}/measurements/import",
                            files={"file": ("new.csv", logs)}).status_code == 200
-        batch = client.post("/api/ask", json={**request, "question": "Analyse measurements"}).json()
+        calls = []
+        original_specs = Store.specs
+
+        def counted_specs(store, part, pin, revision):
+            calls.append((part, pin, revision))
+            return original_specs(store, part, pin, revision)
+
+        with monkeypatch.context() as lookup:
+            lookup.setattr(Store, "specs", counted_specs)
+            batch = client.post("/api/ask", json={
+                **request, "question": "Analyse measurements", "revision": "fixture-A",
+            }).raise_for_status().json()
         step = next(item for item in batch["trace"] if item["tool"] == "analyse_measurements")
+        assert calls == [("TMP116", "V+", "fixture-A")]
+        assert all(row["analysis"]["results"][1]["status"] == "pass" for row in step["output"]["samples"])
+        refs = step["sources"]
+        approved = [row for row in refs if row.get("documentId")]
+        assert len(approved) == 1 and approved[0]["documentId"] in {first, duplicate}
+        measurement_refs = [row for row in refs if row.get("type") == "measurement_log"]
+        assert {row["sample_id"] for row in measurement_refs} == set(step["arguments"]["measurement_ids"])
+        assert len({row["sha256"] for row in measurement_refs}) == 1
         assert step["output"]["total"] == 14
         assert step["output"]["omitted"] == 2
         assert any("2 older samples" in row["text"] for row in batch["answer"])
