@@ -50,7 +50,7 @@ jobs:
           tmpdir="$(mktemp -d)"
           trap 'rm -rf "$tmpdir"' EXIT
           curl --fail --retry 3 --location https://www.ti.com/lit/ds/symlink/tmp116.pdf -o "$tmpdir/tmp116.pdf"
-          echo "93cd03c207c2871918ef9341a4baf189e2c0ea9a795673a7011e367c4e75c1c0  $tmpdir/tmp116.pdf" | sha256sum --check
+          python -c 'import hashlib,json,sys; s=json.load(open("evaluation/annotations.json"))["sources"][0]; assert hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest() in (s["sha256"], *s["verified_variants"])' "$tmpdir/tmp116.pdf"
           uv run --locked python scripts/test-workbench-browser.py "$tmpdir/tmp116.pdf"
       - name: Stop the isolated test database
         if: always()

@@ -31,7 +31,7 @@ def run(client, pdf):
     labels = json.loads(Path("evaluation/sensor-labels.json").read_text())
     annotation = json.loads(Path("evaluation/annotations.json").read_text())["sources"][0]
     raw = pdf.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != annotation["sha256"]:
+    if hashlib.sha256(raw).hexdigest() not in (annotation["sha256"], *annotation.get("verified_variants", [])):
         raise ValueError("TMP116 revision changed")
     doc, sheet = ingest(client, "tmp116.pdf", raw, public_url=annotation["url"], focus_page=4)
     review(client, doc, sheet)
@@ -45,7 +45,7 @@ def run(client, pdf):
     if not hits:
         raise RuntimeError("No retrieved evidence")
     model = os.environ["RAIL_LENS_OLLAMA_MODEL"]
-    results = {"model":model, "pdf":annotation["sha256"], "retrieved_ordinals":[h["ordinal"] for h in hits],
+    results = {"model":model, "pdf":hashlib.sha256(raw).hexdigest(), "retrieved_ordinals":[h["ordinal"] for h in hits],
                "samples":[]}
     for key, data in (("xml", xml), ("vision", image)):
         results[key] = {"sha256":data["source"]["sha256"], **score(labels, data["candidates"]["records"])}

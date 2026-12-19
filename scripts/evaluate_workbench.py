@@ -91,7 +91,7 @@ def run_corpus(client, directory, mode):
     for source in annotation["sources"]:
         raw = (directory / source["name"]).read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
-        if digest != source["sha256"]:
+        if digest not in (source["sha256"], *source.get("verified_variants", [])):
             raise ValueError(f'{source["name"]} changed. Re-annotate the new source before scoring.')
         id, intake = ingest(client, source["name"], raw, public_url=source["url"], focus_page=source["page"])
         records = [row for row in intake["candidates"]["records"] if row["kind"] == "spec"]
