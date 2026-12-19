@@ -115,14 +115,31 @@ def persist(store, scope, board, image, detections, model, correction=None):
                 raise HTTPException(409,'At most 300 regions per drawing and board.')
             duplicate = any(v['region_id']!=key and v['status']!='rejected' and
                             iou(d.region,Region.model_validate(v['region']))>.85 for v in existing.values())
+            if not candidates and not correction:
+                # A region can contain several reference tokens. Never select one automatically.
+                hints=set()
+                for v in existing.values():
+                    if v['status']=='rejected':
+                        continue
+                    token=Region.model_validate(v['region'])
+                    if (d.region.left <= (token.left+token.right)/2 <= d.region.right and
+                            d.region.top <= (token.top+token.bottom)/2 <= d.region.bottom):
+                        if v['target']:
+                            hints.add(v['target'])
+                        elif v['provenance']=='reference':
+                            hints.update(v['candidates'])
+                if hints:
+                    candidates=sorted(hints)
+                    reason='ambiguous' if len(hints)>1 else 'spatial candidate'
             body = dict(region_id=key,document_id=scope.image_id,board_id=scope.board_id,
                         revision=board['source']['revision'],page=1,width=page['width'],height=page['height'],
                         coordinates='normalized-xyxy',model=model,**d.model_dump(),candidates=candidates,
-                        provenance='overlap' if duplicate else reason,version=1,status='pending',target=None)
+                        provenance='overlap' if duplicate and reason!='ambiguous' else reason,version=1,status='pending',target=None)
             if correction:
                 body = {**(old or body), 'region':correction.region.model_dump(),'target':target,
                         'original':(old or {}).get('original',d.model_dump() if not old else
                                                 {k:old[k] for k in ('region','label','confidence')}),
+                        'confidence':None,
                         'reviewer':correction.reviewer,'version':correction.version+1,
                         'status':'confirmed' if target else 'rejected'}
             db.execute("""INSERT INTO visual_links(board_id,image_id,region_id,target,body)
@@ -145,6 +162,6 @@ def project(store, scope):
                 for p in net['terminals'] if p['ref']==ref]
         entities.append({**node,'bom':bom.get(ref),'terminals':pins,
                          'visual_regions':[r['region_id'] for r in regions if r['target']==ref]})
-    return dict(entities=entities,regions=regions,nets=nets,revision=board['packet']['source']['revision'],
+    return dict(drawing=image['filename'],entities=entities,regions=regions,nets=nets,revision=board['packet']['source']['revision'],
                 measurements=store.measurements(scope.board_id),edges=[r for r in board['packet']['records']
                 if r['kind']=='edge'],warnings=image['intake']['candidates']['warnings'])

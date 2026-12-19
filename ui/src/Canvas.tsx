@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react'
+import {useRef,useState,useEffect} from 'react'
 import type {Region,Citation} from './api'
 import type {Box} from './visual'
 
@@ -11,6 +11,12 @@ export function Canvas({image,boxes,selected,highlights,citation,choose,draw,bac
  const [zoom,setZoom]=useState(1),[drawing,setDrawing]=useState(false)
  const [draft,setDraft]=useState<Region>()
  const wrap=useRef<HTMLDivElement>(null)
+ const focus=()=>{if(citation?.region&&wrap.current){
+ const el=wrap.current,rect=el.querySelector('.outline')?.getBoundingClientRect()
+ if(rect)el.scrollBy(rect.x+rect.width/2-el.getBoundingClientRect().x-el.clientWidth/2,
+ rect.y+rect.height/2-el.getBoundingClientRect().y-el.clientHeight/2)
+ }}
+ useEffect(focus,[citation,zoom])
  const drag=useRef<number[]>([])
  const change=(n:number)=>setZoom(Math.min(5,Math.max(.5,n)))
  return <div className="stage">
@@ -39,7 +45,7 @@ export function Canvas({image,boxes,selected,highlights,citation,choose,draw,bac
  onPointerCancel={()=>{drag.current=[];setDraft(undefined)}}
  onPointerUp={()=>{drag.current=[];if(draft&&draft.right>draft.left&&draft.bottom>draft.top){draw(draft);setDrawing(false)}setDraft(undefined)}}>
  {image?<div className="sheet" style={{width:zoom*100+'%'}}>
- <img alt={citation?'Cited page':'Board drawing'} draggable={false} src={'/api/documents/'+(citation?.document_id||image)+'/pages/'+(citation?.page||1)}/>
+ <img onLoad={focus} alt={citation?'Cited page':'Board drawing'} draggable={false} src={'/api/documents/'+(citation?.document_id||image)+'/pages/'+(citation?.page||1)}/>
  {citation?citation.region&&<div data-testid="citation" className="outline" style={style(citation.region)}/>:boxes.filter(r=>r.status!=='rejected').map(r=>
  <button key={r.region_id} aria-label={'Region '+r.label} onClick={()=>choose(r)}
  className={['box',r.status,selected===r.region_id?'picked':'', highlights.includes(r.region_id)?'lit':''].join(' ')} style={style(r.region)}>

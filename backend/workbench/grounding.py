@@ -79,6 +79,8 @@ class OCR:
                 raise ValueError("Select at most 24 OCR tiles.")
             for tile in tiles:
                 bounds = list(map(round, pixels(tile, w, h)))
+                if bounds[2]<=bounds[0] or bounds[3]<=bounds[1]:
+                    raise ValueError("OCR region must cover at least one pixel.")
                 data = io.BytesIO()
                 src.crop(bounds).save(data, 'PNG')
                 result = subprocess.run(['tesseract','stdin','stdout','--psm','11','tsv'],
@@ -107,13 +109,9 @@ class VLX:
             w,h = src.size
             path = Path(tmp)/'source.png'
             src.convert('RGB').save(path)
-            args = [str(root/'.venv/bin/python'), 'inference.py','--image-path',str(path),
-                    '--task','detection','--text='+query,'--device',os.getenv('RAIL_VLX_DEVICE','mps'),
-                    '--no-visualize','--max-new-tokens','256']
-            if candidate_boxes:
-                adapter = Path(__file__).resolve().parents[2]/'scripts/vlx-proposals.py'
-                args = [args[0],str(adapter),str(path),query,json.dumps([pixels(b,w,h) for b in candidate_boxes]),
-                        os.getenv('RAIL_VLX_DEVICE','mps')]
+            adapter = Path(__file__).resolve().parents[2]/'scripts/vlx-proposals.py'
+            args = [str(root/'.venv/bin/python'),str(adapter),str(path),query,
+                    json.dumps([pixels(b,w,h) for b in candidate_boxes]),os.getenv('RAIL_VLX_DEVICE','mps')]
             out = subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=180,check=True)
             start = re.search(r'\{\s*"answer"\s*:',out.stdout)
             if not start:

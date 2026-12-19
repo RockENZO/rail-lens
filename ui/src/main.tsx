@@ -10,7 +10,7 @@ import './style.css';
 function App(){
   const [documents,setDocuments]=useState<ListRow[]>([]);
   const [mode,setMode]=useState<Mode>('offline');
-  const [view,setView]=useState<'documents'|'board'|'visual'>('documents');
+  const [view,setView]=useState<'documents'|'board'|'visual'>(location.hash==='#visual'?'visual':'documents');
   const [selected,setSelected]=useState('');
   const [citation,setCitation]=useState<Citation>();
   const [board,setBoard]=useState('');

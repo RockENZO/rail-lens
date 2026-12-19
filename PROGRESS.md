@@ -5,7 +5,7 @@
 - [x] 3 · Revision-aware entity persistence
 - [x] 4 · Interactive workbench
 - [x] 5 · Retrieval, graph, verification and tools
-- [ ] 6 · Sensor walkthrough
+- [x] 6 · Sensor walkthrough
 - [ ] 7 · Evaluations and integration
 - [ ] 8 · Documentation and visual review
 

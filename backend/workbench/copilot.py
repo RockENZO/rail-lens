@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 import os
 import re
 from collections import defaultdict
@@ -60,13 +61,23 @@ def supply_index(store, board, rail, revision):
         if equivalent is None:
             blockers.append({"part": part, "pin": pin, "reason": "Conflicting approved sources; choose a unique revision."})
             continue
+        conditions = {}
         for row in equivalent:
-            key = row["document_id"]
-            packet = packets.setdefault(key, dict(
-                schema_version=1, source=row["source"], reviewer=row["reviewer"],
-                reviewed_at=row["reviewed_at"], records={},
-            ))
-            packet["records"][row["body"]["id"]] = row["body"]
+            spec=row["body"]
+            condition=json.dumps([spec.get("conditions"),spec.get("ambient_c")],sort_keys=True)
+            scale=1000 if spec["unit"]=="V" else 1
+            limits=tuple(Decimal(spec["voltage"][key])*scale for key in ("minimum","maximum"))
+            if conditions.setdefault(condition,limits)!=limits:
+                blockers.append({"part":part,"pin":pin,"reason":"Conflicting limits under identical conditions."})
+                break
+        else:
+            for row in equivalent:
+                key = row["document_id"]
+                packet = packets.setdefault(key, dict(
+                    schema_version=1, source=row["source"], reviewer=row["reviewer"],
+                    reviewed_at=row["reviewed_at"], records={},
+                ))
+                packet["records"][row["body"]["id"]] = row["body"]
     return [{**packet, "records": list(packet["records"].values())} for packet in packets.values()], blockers
 
 

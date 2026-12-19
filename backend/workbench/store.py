@@ -161,15 +161,16 @@ class Store:
                 (part, revision, pin, pin, revision, revision),
             ).fetchall()
 
-    def search(self, query, mode, revision=None, document_id=None, size=6):
+    def search(self, query, mode, revision=None, document_id=None, size=6, timeout=60):
         model = embedding_model(mode)
         vector, warning = None, None
         if model and query.strip():
             try:
-                vector = embeddings([query], model)[0]
+                vector = embeddings([query], model, timeout=timeout)[0]
             except ModelError:
                 warning = "Semantic search unavailable. Returning keyword matches."
-        where = "WHERE (%s::text IS NULL OR r.revision=%s) AND (%s::text IS NULL OR d.id=%s)"
+        where = """WHERE ((%s::text IS NULL AND r.revision<>'DEMO-A') OR r.revision=%s)
+                   AND (%s::text IS NULL OR d.id=%s)"""
         params = (revision, revision, document_id, document_id)
         joins = "FROM chunks c JOIN reviews r ON r.document_id=c.document_id JOIN documents d ON d.id=c.document_id"
         with self.connect() as db:
@@ -190,7 +191,12 @@ class Store:
                        ORDER BY embedding <=> %s::vector,document_id,ordinal LIMIT %s""",
                     (*params, model, len(vector), json.dumps(vector), size * 3),
                 ).fetchall()
-        return {"hits": rrf([lexical, semantic], size), "embedding": model or None, "warning": warning}
+        hits = rrf([lexical, semantic], size)
+        for hit in hits:
+            reviewed = hit["ordinal"] < 0
+            hit.update(method="reviewed record" if reviewed else "source layout",
+                       review_status="approved" if reviewed else "source only")
+        return {"hits": hits, "embedding": model or None, "warning": warning}
 
     def add_measurements(self, board_id, rows, original=None):
         with self.connect() as db:

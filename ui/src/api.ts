@@ -32,7 +32,7 @@ export async function api<T>(path:string, options?:RequestInit):Promise<T> {
   if (!response.ok) {
     const detail = body.detail;
     throw new Error(typeof detail === 'string' ? detail :
-      Array.isArray(detail) ? detail.map(row => row.msg).join('; ') : 'Request failed.');
+      typeof detail?.error==='string' ? detail.error : Array.isArray(detail) ? detail.map(row => row.msg).join('; ') : 'Request failed.');
   }
   return body as T;
 }

@@ -29,7 +29,7 @@ main.dark {
 .studio .bar select {width:auto;max-width:50%}
 .studio .middle,.studio .stage {display:flex;flex-direction:column}
 .studio .stage {flex:1}
-.studio .viewport {display:flex;flex:1;min-height:280px;height:40vh;max-height:48vh;background:radial-gradient(#243245 1px, transparent 1px) 0 0/18px 18px,#0a121c;overflow:auto;cursor:grab;touch-action:none;padding:30px 22px}
+.studio .viewport {display:flex;flex:1;min-height:280px;height:40vh;max-height:43vh;background:radial-gradient(#243245 1px, transparent 1px) 0 0/18px 18px,#0a121c;overflow:auto;cursor:grab;touch-action:none;padding:30px 22px}
 .studio .viewport p {margin:auto;color:var(--muted)}
 .studio .sheet {position:relative;flex:none;margin:auto;user-select:none;align-self:flex-start}
 .sheet img {display:block;width:100%}
@@ -52,7 +52,7 @@ main.dark {
 .studio footer {grid-column:1/-1;display:grid;grid-template-columns:1.2fr 1fr 1.3fr}
 .studio footer>div {min-width:0;padding:8px 16px 16px;border-right:1px solid var(--line);max-height:320px;overflow:auto}
 .studio footer p {margin:8px 0}
-.studio footer b {font:650 12px monospace;margin-right:8px}
+.studio footer b {font:700 12px ui-monospace,monospace;margin-right:8px}
 .studio .pass {color:var(--teal)}
 .studio .fail {color:#ff8b86}
 .studio details {margin-top:5px}

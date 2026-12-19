@@ -3,10 +3,10 @@ import type {Region,DocumentRow,Measurement,Net,Citation,Report} from './api'
 
 export type Box={region_id:string,region:Region,label:string,candidates:string[],target:string|null,status:string,provenance:string,model:string,version:number}
 export type Project={
- entities:{id:string,kind:string,part?:string,bom?:{role:string},terminals:{number:string,function:string,net:string}[],visual_regions:string[]}[],
+ entities:{id:string,kind:string,part?:string,bom?:{role:string},terminals:{number:string,function:string,net:string,rail:string|null}[],visual_regions:string[]}[],
  regions:Box[], measurements:Measurement[],nets:Net[],revision:string,edges:{source:string,target:string,pin:string}[],warnings:string[]
 }
-export type Result={id:number,answer:string,refs:string[],paths:string[][],warnings:string[],trace:Report['trace'],
+export type Result={next_steps:string[],id:number,answer:string,refs:string[],paths:string[][],warnings:string[],trace:Report['trace'],
  results:{status:string,label:string,reason?:string}[],regions:Box[],
  sources:(Citation & {part:string,pin:string,excerpt:string,filename:string})[],
  hits:(Citation & {filename:string,body:string,score:number})[]}

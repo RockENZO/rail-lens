@@ -153,3 +153,103 @@ test('public datasheet and original board survive restart and produce grounded o
     if(child) await stop(child);
   }
 });
+
+test('visual review, scoped tools, evidence and downloadable checks',async({page})=>{
+ test.skip(!dsn,'Needs isolated pgvector')
+ const port=await openPort()
+ const base='http://127.0.0.1:'+port
+ const child=spawn(root+'.venv/bin/python',['-m','uvicorn','backend.workbench.api:app','--port',String(port)],{
+ cwd:root,env:{...process.env,RAIL_LENS_DATABASE_URL:dsn},stdio:['ignore','ignore','pipe']})
+ const logs:string[]=[], errors:string[]=[]
+ child.stderr?.on('data',chunk=>logs.push(chunk.toString()))
+ page.on('pageerror',error=>errors.push(error.message))
+ page.on('response',async r=>{if(!r.ok())logs.push(r.url()+' '+await r.text().catch(()=>''))})
+ try{
+ await expect.poll(()=>fetch(base+'/api/health').then(r=>r.ok).catch(()=>false),{timeout:15000}).toBeTruthy()
+ await page.setViewportSize({width:1440,height:1024})
+ await page.goto(base+'/workbench/')
+ const click=async(name:string)=>page.getByRole('button',{name,exact:true}).click({timeout:7000})
+ await click('Visual studio')
+ await click('Load sensor demo')
+ await expect(page.getByText('Review queue · 3')).toBeVisible({timeout:15000})
+ for(const n of [2,1,0]){
+ await click('Confirm link')
+ await expect(page.getByText('Review queue · '+n)).toBeVisible()
+ }
+ await click('Region U9')
+ await expect(page.getByText('Pin 2 · V+ → VDD')).toBeVisible()
+ await click('Zoom in')
+ const alignment=async()=>page.evaluate(()=>{
+ const box=document.querySelector('[aria-label="Region U9"]')!.getBoundingClientRect()
+ const img=document.querySelector('.sheet img')!.getBoundingClientRect()
+ return (box.x-img.x)/img.width
+ })
+ expect(await alignment()).toBeCloseTo(800/1100,3)
+ await click('125%')
+ const shot=async(name:string)=>{
+ if(process.env.RAIL_SCREENSHOTS)await page.screenshot({path:root+'docs/screens/'+name+'.png',fullPage:true})
+ }
+ for(const [label,status] of [['A · Nominal','PASS'],['B · Droop','FAIL'],['C · No ambient','UNKNOWN']]){
+ await page.getByLabel('Bench sample').selectOption({label})
+ await click('Run analysis')
+ await expect(page.locator('.answer')).toContainText('TMP116 · V+ · '+status)
+ await expect(page.locator('button.lit')).toHaveAttribute('aria-label','Region U9')
+ await expect(page.locator('.studio footer')).toContainText('verify_voltage')
+ await shot(status)
+ if(status==='FAIL'){
+ const event=page.waitForEvent('download')
+ await page.getByText('Export JSON ↓').click()
+ const download=await event
+ const report=JSON.parse(await readFile((await download.path())!,'utf8'))
+ expect(report.results[1].status).toBe('fail')
+ await page.locator('.answer .source').first().click()
+ await expect(page.getByTestId('citation')).toBeVisible()
+ await shot('citation')
+ await click('Back to diagram')
+ }
+ }
+ if(pdf){
+ const docs=await (await page.request.get(base+'/api/documents')).json()
+ if(!docs.some((d:{revision:string})=>d.revision==='SBOS740A')){
+ await click('Sources')
+ await page.getByLabel('Document',{exact:true}).setInputFiles(pdf)
+ await page.getByLabel('Public source URL').fill('https://www.ti.com/lit/ds/symlink/tmp116.pdf')
+ await page.getByLabel('Focus page').fill('4')
+ await click('Upload source')
+ await page.getByLabel('Reviewer',{exact:true}).fill('QA')
+ await click('Approve reviewed records')
+ await expect(page.getByText('Approved by QA · SBOS740A')).toBeVisible()
+ await click('Visual studio')
+ }
+ await page.getByLabel('Spec revision').fill('SBOS740A')
+ await click('Region U9')
+ await click('Inspect tmp116.pdf · V+ p.4')
+ await expect(page.getByTestId('citation')).toBeVisible()
+ await click('Back to diagram')
+ await page.getByLabel('Bench sample').selectOption({label:'B · Droop'})
+ await click('Run analysis')
+ await page.locator('.answer .source').first().click()
+ await expect(page.getByTestId('citation')).toBeInViewport()
+ await click('Back to diagram')
+ }
+ await page.getByLabel('Engineering question').fill('What could be affected if U7 loses power?')
+ await click('Run analysis')
+ await expect(page.locator('.paths')).toContainText('U7 → VDD → U9')
+ await page.setViewportSize({width:390,height:844})
+ expect(await alignment()).toBeCloseTo(800/1100,3)
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()
+ await page.setViewportSize({width:1440,height:1024})
+ await click('Region U9')
+ await click('Draw box')
+ const rect=(await page.locator('.sheet img').boundingBox())!
+ await page.mouse.move(rect.x+.73*rect.width,rect.y+.22*rect.height)
+ await page.mouse.down()
+ await page.mouse.move(rect.x+.97*rect.width,rect.y+.79*rect.height,{steps:5})
+ await page.mouse.up()
+ await expect(page.getByText(/New bounds ready/)).toBeVisible()
+ await click('Confirm link')
+ await expect.poll(alignment).toBeCloseTo(.73,2)
+ expect(errors).toEqual([])
+ }catch(error){console.error(logs.join('').slice(-1800));throw error}
+ finally{await stop(child)}
+})

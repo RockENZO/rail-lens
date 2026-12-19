@@ -1,5 +1,6 @@
 """Bounded, deterministic routing over reviewed data. No document text enters the router."""
 import re
+from decimal import Decimal
 from graphlib import TopologicalSorter, CycleError
 from time import monotonic
 from typing import Literal
@@ -13,6 +14,7 @@ from .contracts import Question
 from .copilot import engine, verify_resolved, supply_index
 from .entities import Scope, project
 from .grounding import matches
+from .retrieval import rrf, rerank
 
 
 class VisualQuestion(Question, Scope):
@@ -52,17 +54,21 @@ class Session:
             raise HTTPException(409,'Repeated call or tool budget exceeded. Review manually.')
         self.seen.add(call)
         start = monotonic()
+        def failure(code,message):
+            self.log.append(dict(tool=tool,arguments=call.model_dump(exclude_none=True),output=None,
+                                 duration_ms=round((monotonic()-start)*1000,2),error=message))
+            return HTTPException(code,dict(tool=tool,error=message,trace=self.log))
         for attempt in range(3):
             try:
                 result = action()
                 break
             except psycopg.OperationalError:
                 if attempt==2:
-                    raise HTTPException(503,dict(tool=tool,error='Database unavailable. Retry manually.'))
+                    raise failure(503,'Database unavailable. Retry manually.')
                 self.cancel.wait(.1*2**attempt)
                 self.check()
             except ValueError as error:
-                raise HTTPException(422,dict(tool=tool,error=str(error)[:200])) from error
+                raise failure(422,str(error)[:200]) from error
         self.check()
         self.log.append(dict(tool=tool,arguments=call.model_dump(exclude={'tool'},exclude_none=True),
                              duration_ms=round((monotonic()-start)*1000,2),output=result,error=None,retries=attempt))
@@ -88,7 +94,9 @@ def intent(q,index,rail,selected):
              if s not in {r.casefold() for r in index}]
     if unknown:
         return 'missing',[]
-    if 'regulator' in text:
+    if re.search(r'\b(?:highlight|locate|show|find)\b',text) and re.search(r'\b(?:all )?components?\b',text) and not named and not re.search('connect|outside|fail|depend|affect|regulator|voltage|spec',text):
+        return 'locate',[r for r,v in index.items() if v.get('kind')=='component']
+    if 'regulator' in text and not named:
         return 'regulators',[r for r,v in index.items() if (v.get('bom') or {}).get('role')=='regulator']
     if re.search(r'upstream|downstream|affected|loses? power|power path|dependen',text):
         return ('upstream' if 'upstream' in text else 'downstream'), named or [selected or rail]
@@ -96,6 +104,8 @@ def intent(q,index,rail,selected):
         if not named and re.search(r'\d+(?:\.\d+)?\s*v\b',text):
             return 'missing',[]
         return 'connected',named or [selected or rail]
+    if re.search(r'specification|datasheet',text) and not re.search('verify|fail|check|outside',text):
+        return 'evidence',named or [selected or rail]
     if re.search(r'outside|fail|voltage|verify|check|range|pass|temperature|droop|why .*sensor',text):
         return 'verify', named
     if re.search(r'specification|datasheet|limit',text):
@@ -103,6 +113,26 @@ def intent(q,index,rail,selected):
     if named and re.search(r'find|show|highlight|locate|where|select',text):
         return 'locate',named
     return 'unsupported',[]
+
+
+def inconsistent(rows,rail):
+    values={}
+    for sample in rows:
+        if sample['rail']!=rail or sample['voltage'] is None:
+            continue
+        value=Decimal(sample['voltage'])*(1000 if sample['unit']=='V' else 1)
+        key=(sample['ambient_c'],sample['sample_label'])
+        if values.setdefault(key,value)!=value:
+            return True
+    return False
+
+
+def visual_context(state,refs,filename):
+    # Exact board-scoped links form a separate ranking. OCR is evidence only after review.
+    return [dict(document_id=r['document_id'],revision=r['revision'],filename=filename,
+                 page=r['page'],region=r['region'],body=r['label'],method=r['model'],
+                 review_status=r['status'],ordinal=r['region_id'],component_id=r['target'])
+            for r in state['regions'] if r['target'] in refs and r['status']=='confirmed']
 
 
 def workflow(store, board, request, sample, cancel):
@@ -117,6 +147,8 @@ def workflow(store, board, request, sample, cancel):
     edges=state['edges']
     supply=[e['target'] for e in edges if e['source']==rail]
     warnings=[]
+    if sample is None and inconsistent(state['measurements'],rail):
+        warnings.append('Conflicting readings for the same label and condition. Select a specific observation.')
     if loop:=cycle(edges):
         warnings.append('Power cycle detected: '+' → '.join(loop))
     results=[]
@@ -152,7 +184,18 @@ def workflow(store, board, request, sample, cancel):
                 sample=None
         parts=sorted({index[r]['part'] for r in refs if index[r].get('part')})
         def retrieve():
-            return [hit for part in parts[:6] for hit in store.search(part,request.mode,request.revision,size=3)['hits']]
+            documents=[]
+            for part in parts[:6]:
+                session.check()
+                search=store.search(part,request.mode,request.revision,size=3,timeout=3)
+                documents.extend(search['hits'])
+                if search['warning']:
+                    warnings.append(search['warning'])
+            visual=visual_context(state,refs,state['drawing'])
+            combined,warning=rerank(request.question,rrf([documents,visual],12))
+            if warning:
+                warnings.append(warning)
+            return combined
         hits=run('retrieve_datasheet',retrieve,refs=refs,revision=request.revision)
         resolved=run('lookup_operating_conditions',lambda:supply_index(store,board,rail,request.revision),
                      rail=rail,revision=request.revision)
@@ -182,7 +225,12 @@ def workflow(store, board, request, sample, cancel):
                 lambda:[r for r in state['regions'] if r['target'] in refs and r['status']=='confirmed'],refs=refs)
     if set(refs)-{r['target'] for r in regions}:
         warnings.append('Confirm missing visual links in the review queue.')
-    body=dict(request=request.model_dump(mode='json'),task=task,answer=explanation,refs=refs,regions=regions,
+    actions=[]
+    if any(r['status']=='fail' for r in results):
+        actions.append('Repeat the reading at the load pin and check the upstream rail separately.')
+    if any(r['status']=='unknown' for r in results[1:]):
+        actions.append('Check the sample voltage, ambient temperature and approved part/pin revision.')
+    body=dict(next_steps=actions,request=request.model_dump(mode='json'),task=task,answer=explanation,refs=refs,regions=regions,
               results=results,paths=paths,sources=sources,hits=hits,warnings=warnings,trace=session.log)
     session.check()
     return dict(id=store.save_report(request.board_id,body),**body)
