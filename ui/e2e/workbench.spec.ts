@@ -229,7 +229,11 @@ test('visual review, scoped tools, evidence and downloadable checks',async({page
  await page.getByLabel('Bench sample').selectOption({label:'B · Droop'})
  await click('Run analysis')
  await page.locator('.answer .source').first().click()
- await expect(page.getByTestId('citation')).toBeInViewport()
+ await expect(page.getByTestId('citation')).toBeInViewport({ratio:0.98})
+ const pageSize=await page.getByAltText('Cited page').evaluate((img:HTMLImageElement)=>[img.naturalWidth,img.naturalHeight])
+ expect(pageSize[0]).toBeGreaterThan(500)
+ expect(pageSize[1]).toBeGreaterThan(pageSize[0])
+ if(process.env.RAIL_PDF_SCREENSHOT)await page.screenshot({path:process.env.RAIL_PDF_SCREENSHOT})
  await click('Back to diagram')
  }
  await page.getByLabel('Engineering question').fill('What could be affected if U7 loses power?')

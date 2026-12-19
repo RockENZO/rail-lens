@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import type { Region, Citation } from './api';
 import type { Box } from './visual';
 
@@ -35,6 +35,8 @@ export function Canvas({
   const [zoom, setZoom] = useState(1),
     [drawing, setDrawing] = useState(false);
   const [draft, setDraft] = useState<Region>();
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const focus = () => {
     if (citation?.region && wrap.current) {
@@ -47,7 +49,7 @@ export function Canvas({
         );
     }
   };
-  useEffect(focus, [citation, zoom]);
+  useLayoutEffect(focus, [citation, zoom, ready]);
   const drag = useRef<number[]>([]);
   const change = (n: number) => setZoom(Math.min(5, Math.max(0.5, n)));
   return (
@@ -83,7 +85,7 @@ export function Canvas({
           if (e.ctrlKey) change(zoom - Math.sign(e.deltaY) * 0.1);
         }}
         onPointerDown={(e) => {
-          if (!image || (!drawing && (e.target as HTMLElement).closest('button'))) return;
+          if (!ready || !image || (!drawing && (e.target as HTMLElement).closest('button'))) return;
           const el = e.currentTarget,
             rect = el.children[0].getBoundingClientRect();
           drag.current = [
@@ -129,12 +131,15 @@ export function Canvas({
         {image ? (
           <div className="sheet" style={{ width: zoom * 100 + '%' }}>
             <img
-              onLoad={focus}
+              onLoad={() => setReady(true)}
+              onError={() => setFailed(true)}
               alt={citation ? 'Cited page' : 'Board drawing'}
               draggable={false}
               src={'/api/documents/' + (citation?.document_id || image) + '/pages/' + (citation?.page || 1)}
             />
-            {citation
+            {!ready ? (
+              <p role="status">{failed ? 'Page unavailable. Check the source document.' : 'Loading page…'}</p>
+            ) : citation
               ? citation.region && (
                   <div data-testid="citation" className="outline" style={style(citation.region)} />
                 )

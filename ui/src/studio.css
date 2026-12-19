@@ -313,3 +313,9 @@ main.dark {
     border-bottom: 1px solid var(--line);
   }
 }
+
+@media (min-width: 1051px) {
+  .studio .explorer {gap: 6px; padding: 12px;}
+  .studio .explorer :is(button,select,input) {padding: 5px 8px;}
+  .studio .explorer h3 {margin: 4px 0 0;}
+}
