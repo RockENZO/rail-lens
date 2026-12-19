@@ -1,3 +1,4 @@
+import {Studio} from './Studio';
 import {useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api,message} from './api';
@@ -9,7 +10,7 @@ import './style.css';
 function App(){
   const [documents,setDocuments]=useState<ListRow[]>([]);
   const [mode,setMode]=useState<Mode>('offline');
-  const [view,setView]=useState<'documents'|'board'>('documents');
+  const [view,setView]=useState<'documents'|'board'|'visual'>('documents');
   const [selected,setSelected]=useState('');
   const [citation,setCitation]=useState<Citation>();
   const [board,setBoard]=useState('');
@@ -27,7 +28,7 @@ function App(){
     return ()=>{controller.abort();if(timer!==undefined)window.clearInterval(timer);};
   },[working]);
 
-  return <main>
+  return <main className={view==='visual'?'dark':''}>
     <header className="masthead">
       <div><p className="eyebrow">RAIL LENS</p><h1>Engineering workbench</h1>
         <p className="subtitle">Review source evidence, trace power dependencies, and verify bench readings.</p></div>
@@ -36,10 +37,12 @@ function App(){
       </select></label>
     </header>
     <nav className="tabs" aria-label="Workbench views">
+      <button type="button" aria-pressed={view==='visual'} onClick={()=>setView('visual')}>Visual studio</button>
       <button type="button" aria-pressed={view==='documents'} onClick={()=>setView('documents')}>Sources</button>
       <button type="button" aria-pressed={view==='board'} onClick={()=>setView('board')}>Board & copilot</button>
       <a href="https://github.com/RockENZO/rail-lens" className="repo">Project documentation ↗</a>
     </nav>
+    <div hidden={view!=='visual'}><Studio docs={documents} reload={reload} mode={mode} open={()=>setView('documents')}/></div>
     {error && <p role="alert" className="error">{error}</p>}
     <div hidden={view!=='documents'}>
       <Documents documents={documents} mode={mode} selected={selected} citation={citation}
