@@ -5,3 +5,11 @@ ui/node_modules/
 ui/dist/
 ui/test-results/
 ui/playwright-report/
+# Local inference artifacts and private configuration
+.env
+.env.*
+!.env.example
+*.safetensors
+*.gguf
+*.pth
+*.onnx

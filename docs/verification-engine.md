@@ -1,0 +1,10 @@
+# Three-state voltage verification
+
+1. [parse_measurements](../backend/workbench/api.py) requires exactly rail,voltage,unit,ambient_c,label in that order. Use a blank for unknown. Decimal V and mV must convert to whole millivolts. The API checks the reviewed rail and binds a measurement ID to that board and rail.
+2. [approve](../backend/review.py) requires a public HTTPS source, recommended rating, cited page box, complete voltage window and either an unconditional row or complete ambient conditions. Stress ratings and junction-only conditions cannot pass as ambient limits.
+3. [supply_index](../backend/workbench/copilot.py) resolves each direct load's literal part and pin. Equivalent approvals require matching source digest, revision and row signatures. Conflicting approvals or different limits under identical conditions prevent use. Missing and conflicting rows produce blockers.
+4. [approvedSpecifications](../src/reviewed-inputs.js) groups reviewed alternatives and preserves source identity. [reviewRail](../src/engine.js) selects rows applicable at the measured temperature. Voltage bounds are inclusive. A reading inside any applicable alternative passes. A known reading outside all applicable alternatives fails. Missing voltage, missing required temperature or no applicable row yields UNKNOWN. Each result carries the evidence actually chosen, or a reason when no row is available.
+
+A partial design window produces a separate UNKNOWN even when the load passes. A missing sample never defaults to nominal voltage. A temperature mentioned in a question cannot overwrite a measured value. A mismatched requested temperature suppresses the reading. Distinct samples are separate observations. Without a sample selection conflicting values for the same rail, label and temperature produce a warning within the recent sample window.
+
+Try 1899 and 1900 mV at 25 °C in the [paired study](../evaluation/v3/paired.py). Check the result's reading, alternatives, documentId and region. No transient, tolerance-stack or thermal model is implied.

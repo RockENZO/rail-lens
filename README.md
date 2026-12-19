@@ -1,8 +1,34 @@
-# Rail Lens
+# Rail Lens 3.0 — Visual Grounding & Multimodal Hardware Copilot
 
-Rail Lens is a small hardware review workbench. It combines a power dependency graph, referenced datasheet rows, and deterministic measurement checks in one browser demo.
+Review a diagram against a KiCad export, link visible references to components and check a selected bench sample against approved supply limits. The local FastAPI service serves the React application and stores source bytes, reviews and reports in PostgreSQL. The offline workflow needs no model or API key.
 
-## Run locally
+![Visual studio showing the out-of-range U9 sample](docs/screens/FAIL.png)
+
+## Run Visual studio
+
+From the repository root, with Docker Compose, Node 22.12+ or 24, npm, uv and Python 3.12 or 3.13 available, run
+
+~~~sh
+docker compose up -d --wait db
+uv sync --locked
+npm ci --prefix ui
+npm run --prefix ui build
+uv run --locked uvicorn backend.workbench.api:app --host 127.0.0.1 --port 8000
+~~~
+
+Open [Visual studio](http://127.0.0.1:8000/workbench/#visual). Choose **Load sensor demo**, inspect the three proposals and click **Confirm link** for each correct match. Run analysis for each bench sample. The U9 check changes from PASS to FAIL to UNKNOWN. The board design window stays unknown because the netlist supplies no design limits. Click the evidence row or **Export JSON**. [Full walkthrough](docs/demo-walkthrough.md) · [Optional local models](docs/local-inference.md).
+
+Use one server process bound to loopback. This is a local review tool with no authentication. Use a separate database for each trust boundary. Keep the existing Compose project and volume when upgrading. Startup applies additive SQL. Back up valuable databases first. Stop with Ctrl-C and `docker compose stop db`.
+
+## Engineering reference
+
+- [Architecture and API](docs/architecture-v3.md) · [Design trade-offs](docs/engineering-decisions.md) · [Progress](PROGRESS.md)
+- [Visual grounding](docs/visual-grounding.md) · [Entity resolution](docs/entity-linking.md) · [Multimodal retrieval](docs/multimodal-rag.md)
+- [Hardware graph](docs/hardware-graph.md) · [Voltage verification](docs/verification-engine.md) · [Agent tools](docs/agent-tools.md)
+- [Benchmarks and tests](docs/evaluation-v3.md) · [Learn in English](docs/learning-guide-v3.md) · [中文学习指南](docs/learning-guide-v3.zh-CN.md)
+
+## Original browser-only sample
+
 
 Use Python 3 to serve the static files and open the local URL.
 
