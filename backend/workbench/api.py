@@ -132,6 +132,7 @@ def create_workbench(dsn: str | None = None):
         revision: Annotated[Label | None, Form()] = None,
         focus_page: Annotated[int | None, Form(ge=1, le=100)] = None,
         mode: Annotated[Mode, Form()] = "offline",
+        reuse: Annotated[bool, Form()] = False,
     ):
         data = file.file.read(MAX_WORKBENCH_FILE + 1)
         if len(data) > MAX_WORKBENCH_FILE:
@@ -146,9 +147,8 @@ def create_workbench(dsn: str | None = None):
             raise HTTPException(422, "Remove credentials from the source URL.")
         id = uuid4().hex
         name = Path(file.filename or "document").name.strip()[:200] or "document"
-        store.enqueue((id, name, data, hashlib.sha256(data).hexdigest(),
-                       str(public_url) if public_url else None, revision, focus_page, mode))
-        return {"id": id, "status": "queued"}
+        return store.enqueue((id, name, data, hashlib.sha256(data).hexdigest(),
+                       str(public_url) if public_url else None, revision, focus_page, mode), reuse=reuse)
 
     @app.get("/api/documents/{id}")
     def document(id: str):
@@ -293,6 +293,8 @@ def create_workbench(dsn: str | None = None):
     def demo_measures():
         return FileResponse(ROOT / "demo/measurements.csv")
 
+    from .visual_api import register
+    register(app, store, get_board, validate_request)
     assets = ROOT / "ui/dist"
     if assets.is_dir():
         app.mount("/workbench", StaticFiles(directory=assets, html=True), name="workbench")

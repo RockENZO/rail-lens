@@ -26,17 +26,29 @@ class Store:
             db.execute("SELECT pg_advisory_xact_lock(2936241)")
             db.execute(SCHEMA.read_text())
 
-    def enqueue(self, values):
+    def enqueue(self, values, reuse=False):
         with self.connect() as db:
+            if reuse:
+                db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",(values[3],))
+                existing = db.execute("""SELECT id,status FROM documents WHERE sha256=%s
+                    AND public_url IS NOT DISTINCT FROM %s AND supplied_revision IS NOT DISTINCT FROM %s
+                    AND focus_page IS NOT DISTINCT FROM %s AND mode=%s AND status<>'failed'
+                    ORDER BY created_at LIMIT 1""",values[3:]).fetchone()
+                if existing:
+                    return existing
             db.execute(
                 """INSERT INTO documents (id,filename,content,sha256,public_url,supplied_revision,focus_page,mode)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", values,
             )
 
+        return {"id":values[0],"status":"queued"}
+
     def list(self):
         with self.connect() as db:
             return db.execute(
                 """SELECT d.id,d.filename,d.status,d.error,d.attempts,r.revision,
+                          d.intake->'source'->>'format' AS format,
+                          d.intake->'source'->>'revision' AS source_revision,
                           EXISTS (SELECT 1 FROM engineering_records e
                               WHERE e.document_id=d.id AND e.kind='rail') AS board
                    FROM documents d LEFT JOIN reviews r ON r.document_id=d.id

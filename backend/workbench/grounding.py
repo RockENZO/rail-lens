@@ -111,7 +111,9 @@ class VLX:
                     '--task','detection','--text='+query,'--device',os.getenv('RAIL_VLX_DEVICE','mps'),
                     '--no-visualize','--max-new-tokens','256']
             if candidate_boxes:
-                args.extend(['--bbox-list',json.dumps([pixels(b,w,h) for b in candidate_boxes])])
+                adapter = Path(__file__).resolve().parents[2]/'scripts/vlx-proposals.py'
+                args = [args[0],str(adapter),str(path),query,json.dumps([pixels(b,w,h) for b in candidate_boxes]),
+                        os.getenv('RAIL_VLX_DEVICE','mps')]
             out = subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=180,check=True)
             start = re.search(r'\{\s*"answer"\s*:',out.stdout)
             if not start:
