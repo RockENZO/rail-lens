@@ -1,0 +1,3 @@
+revision,ref,part,role
+A,U7,REG-DEMO,regulator
+A,U9,TMP116,load

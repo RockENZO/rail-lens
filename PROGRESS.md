@@ -4,7 +4,7 @@
 - [x] 2 · Grounding and provider experiments
 - [x] 3 · Revision-aware entity persistence
 - [x] 4 · Interactive workbench
-- [ ] 5 · Retrieval, graph, verification and tools
+- [x] 5 · Retrieval, graph, verification and tools
 - [ ] 6 · Sensor walkthrough
 - [ ] 7 · Evaluations and integration
 - [ ] 8 · Documentation and visual review

@@ -69,3 +69,30 @@ def register(app, store, get_board, validate_request):
                     if prior['role']!=row.role:
                         raise HTTPException(409,'Conflicting BOM role. Review this board revision.')
         return {'sha256':digest,'count':len(rows)}
+
+    from threading import Event, Lock
+    from uuid import UUID
+    from .visual_tools import VisualQuestion, workflow
+    active = {}
+    lock = Lock()
+
+    @app.post('/api/visual/ask')
+    def ask(request:VisualQuestion):
+        board,sample = validate_request(request)
+        with lock:
+            if len(active)>=3 or request.execution in active:
+                raise HTTPException(429,'Busy or duplicate request.')
+            active[request.execution]=cancel=Event()
+        try:
+            return workflow(store,board,request,sample,cancel)
+        finally:
+            with lock:
+                active.pop(request.execution,None)
+
+    @app.post('/api/visual/cancel/{execution}')
+    def cancel(execution:UUID):
+        with lock:
+            event=active.get(execution)
+            if event:
+                event.set()
+            return {'cancelled':bool(event)}

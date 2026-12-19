@@ -154,10 +154,11 @@ class Store:
                 """SELECT e.document_id,e.body,r.packet->'source' AS source,
                           r.packet->>'reviewer' AS reviewer,r.packet->>'reviewed_at' AS reviewed_at
                    FROM engineering_records e JOIN reviews r ON r.document_id=e.document_id
-                   WHERE e.kind='spec' AND e.part=%s AND (%s::text IS NULL OR e.pin=%s)
+                   WHERE e.kind='spec' AND e.part=%s
+                         AND (r.revision<>'DEMO-A' OR %s::text='DEMO-A') AND (%s::text IS NULL OR e.pin=%s)
                          AND (%s::text IS NULL OR r.revision=%s)
                    ORDER BY e.pin,r.revision,e.document_id,e.record_id LIMIT 121""",
-                (part, pin, pin, revision, revision),
+                (part, revision, pin, pin, revision, revision),
             ).fetchall()
 
     def search(self, query, mode, revision=None, document_id=None, size=6):
