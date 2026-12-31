@@ -62,18 +62,22 @@ Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten l
 - [x] Real model runs on development and held-out questions. See [evaluation](evaluation-v3.md#tool-choice-by-a-local-model).
 - [x] 30-minute soaks at 20 and 1,000 frames/s with no missing frames and flat peak memory. See [performance](performance-v3.md#endurance).
 
+## Time axis · 2027-01-01
+
+- [x] The chart positions samples, cursor, panning and downsampling bins by source time. Missing sequences break the line.
+- [x] 16 Node tests, the UI build and the live Chromium flow passed. P95 age of the newest drawn sample was 88 ms in one 12-second run at 1,000 frames/s on a four-core Linux container.
+
 ## Backlog in order
 
-1. Draw the time axis from source timestamps. Horizontal spacing currently uses the sample index at the configured rate, which misplaces irregular sources.
-2. Let an engineer attach test context to a session and include it in later investigations. A question is the only free-text input today.
-3. Include the incident window in the exported waveform. The report only draws the last 64 valid readings.
-4. Compare two sessions numerically side by side. The current tool finds the previous successful run and reports its passing frames only.
-5. Support Chinese questions in the fixed planner. It matches English words only.
-6. Test WebSocket interruption, database stalls and contradictory evidence as versioned end-to-end scenarios with recorded recovery latency.
-7. Enlarge the retrieval set. Recall@6 rests on two queries.
-8. Monitor more than one rail per session.
-9. Provide a documented start command for machines without Docker.
-10. Measure browser memory over 30 minutes.
-11. Answer questions about lost or duplicated samples. The held-out model run missed this one.
+1. Let an engineer attach test context to a session and include it in later investigations. A question is the only free-text input today.
+2. Include the incident window in the exported waveform. The report only draws the last 64 valid readings.
+3. Compare two sessions numerically side by side. The current tool finds the previous successful run and reports its passing frames only.
+4. Support Chinese questions in the fixed planner. It matches English words only.
+5. Test WebSocket interruption, database stalls and contradictory evidence as versioned end-to-end scenarios with recorded recovery latency.
+6. Enlarge the retrieval set. Recall@6 rests on two queries.
+7. Monitor more than one rail per session.
+8. Provide a documented start command for machines without Docker.
+9. Measure browser memory over 30 minutes.
+10. Answer questions about lost or duplicated samples. The held-out model run missed this one.
 
 Limits include one local writer, one monitored rail per session, a bounded English intent planner, diagnostic choice only for local inference, no physical device validation and no measured guarantee of sustained exact stress throughput. No hosted service or distributed database required.

@@ -12,7 +12,7 @@ import {
   type Region,
 } from '../api';
 import { demo } from '../visual';
-import { Ring, type Point } from './data';
+import { Ring, received, type Point } from './data';
 import { Scope } from './Scope';
 import './live.css';
 type Summary = {
@@ -306,7 +306,8 @@ function Run({
     [link, connect] = useState('Connecting');
   const [points, render] = useState<Point[]>([]),
     [events, timeline] = useState<Entry[]>([]),
-    [frozen, freeze] = useState<Point[]>();
+    [frozen, freeze] = useState<Point[]>(),
+    [fitted, fit] = useState(false);
   const [selected, pick] = useState<Point>(),
     [component, highlight] = useState(''),
     [fps, frequency] = useState(15);
@@ -338,7 +339,7 @@ function Run({
       if (after && e.cursor !== after + 1) fail('Timeline gap at ' + after);
       after = e.cursor;
       dirty = true;
-      if (e.data.rows) for (const row of e.data.rows) buffer.push({ ...row, cursor: e.cursor });
+      if (e.data.rows) for (const point of received(e.cursor, e.data.rows)) buffer.push(point);
       else {
         log.push(e);
         if (live && !replay && ['control', 'gap'].includes(e.kind))
@@ -397,6 +398,7 @@ function Run({
     render([]);
     timeline([]);
     freeze(undefined);
+    fit(false);
     pick(undefined);
     void start();
     const paint = window.setInterval(() => {
@@ -505,6 +507,7 @@ function Run({
             onClick={() => {
               if (frozen) {
                 freeze(undefined);
+                fit(false);
                 pick(undefined);
               } else freeze(points);
             }}
@@ -553,6 +556,8 @@ function Run({
         {stale && <p role="alert">UNKNOWN · Source overdue. Values below are historical.</p>}
         <Scope
           held={!!frozen}
+          fit={fitted}
+          unfit={() => fit(false)}
           selected={component ? rules.checks.findIndex((c) => c.ref === component) : -1}
           rows={shown}
           rate={config.rate}
@@ -585,10 +590,9 @@ function Run({
               const window = await api<Entry[]>(
                 base + '/measurements?after=' + Math.max(0, issue.cursor - 5) + '&limit=12',
               );
-              const data = window.flatMap(
-                (e) => e.data.rows?.map((p) => ({ ...p, cursor: e.cursor })) || [],
-              );
+              const data = window.flatMap((e) => received(e.cursor, e.data.rows));
               freeze(data);
+              fit(true);
               pick(data.find((p) => p.seq === issue.first));
               highlight(issue.component);
             } catch (e) {
@@ -610,12 +614,13 @@ function Run({
               const page = await api<Entry[]>(
                 base + '/measurements?only=samples&limit=12&after=' + (Number(historyCursor) - 1),
               );
-              const data = page.flatMap((e) => e.data.rows?.map((p) => ({ ...p, cursor: e.cursor })) || []);
+              const data = page.flatMap((e) => received(e.cursor, e.data.rows));
               if (!data.length) {
                 fail('No samples at or after this event.');
                 return;
               }
               freeze(data);
+              fit(true);
               pick(data[0]);
               fail('');
             } catch (e) {

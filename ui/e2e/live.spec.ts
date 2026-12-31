@@ -42,6 +42,16 @@ test('live acquisition, freeze, resume cursor, controls and replay', async ({ pa
       await page.waitForTimeout(1700);
       await page.screenshot({ path: root + 'docs/screens/live.png', fullPage: true });
     }
+    await page.getByRole('button', { name: /^Inspect #/ }).click();
+    await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await click('Jump to latest');
+    await expect(page.getByRole('button', { name: '10s', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await click('Evidence · p.1');
     await expect(page.getByLabel('Evidence region')).toBeVisible();
     await click('Live Testing');

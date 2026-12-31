@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { envelope, type Channel, type Point } from './data';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { axis, envelope, nearest, runs, view, type Channel, type Point } from './data';
 const channels: [Channel, string, string, string][] = [
   ['mv', 'Voltage', 'mV', '#63ebc4'],
   ['ma', 'Current', 'mA', '#79baff'],
@@ -12,7 +12,11 @@ export function Scope({
   pick,
   selected,
   held,
+  fit,
+  unfit,
 }: {
+  fit: boolean;
+  unfit: () => void;
   held: boolean;
   selected: number;
   rows: Point[];
@@ -25,14 +29,26 @@ export function Scope({
     [offset, pan] = useState(0),
     [cursor, move] = useState<number | null>(null);
   const drag = useRef<number[]>([]);
+  const seconds = fit ? 0 : windowSec;
   useEffect(() => {
     if (!held) pan(0);
   }, [held]);
-  const size = Math.min(rows.length, Math.max(2, Math.round(windowSec * rate)));
-  const end = rows.length - Math.min(offset, Math.max(0, rows.length - size));
-  const data = rows.slice(end - size, end);
-  const last = data.at(-1);
-  const index = Math.round((cursor ?? 1) * (size - 1));
+  const times = useMemo(() => axis(rows, 1000 / rate), [rows, rate]);
+  // Distances are elapsed source time in milliseconds, so uneven sampling keeps its real shape.
+  const total = rows.length ? times[rows.length - 1] - times[0] : 0;
+  const span = seconds ? Math.min(seconds * 1000, total) : total;
+  const right = (times.at(-1) ?? 0) - Math.min(offset, total - span),
+    left = right - span;
+  const { from, to, first, end } = view(times, left, right);
+  const data = rows.slice(from, to),
+    at = times.slice(from, to);
+  // Choose among visible samples. Between two distant samples, fall back to the nearer one outside.
+  const inside = end > first,
+    start = inside ? first - from : 0,
+    stop = inside ? end - from : data.length;
+  const choose = (time: number) => start + nearest(at.slice(start, stop), time);
+  const last = data[stop - 1];
+  const index = cursor === null ? stop - 1 : choose(left + cursor * span);
   const point = data[index];
   useEffect(() => {
     const el = canvas.current!;
@@ -44,12 +60,18 @@ export function Scope({
       el.width = w * scale;
       el.height = h * scale;
       ctx.scale(scale, scale);
-      const x = (i: number) => 12 + ((w - 85) * i) / Math.max(1, size - 1);
+      const x = (i: number) => 12 + (span ? ((w - 85) * (at[i] - left)) / span : w - 85);
       ctx.font = '12px ui-monospace,monospace';
       channels.forEach(([key, title, unit, color], channel) => {
         const top = (channel * (h - 22)) / 3,
           base = top + (h - 22) / 3 - 13;
-        const points = envelope(data, key, Math.max(10, w - 85));
+        const points = inside
+          ? envelope(data.slice(start, stop), key, Math.max(10, w - 85), at.slice(start, stop)).map(
+              (i) => i + start,
+            )
+          : [];
+        if (start > 0 || (!inside && data.length)) points.unshift(0);
+        if (stop < data.length || (!inside && data.length > 1)) points.push(data.length - 1);
         let low = Infinity,
           high = -Infinity;
         for (const i of points) {
@@ -108,18 +130,22 @@ export function Scope({
         }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.6;
+        ctx.save();
         ctx.beginPath();
-        let pen = false;
-        for (const i of points) {
-          const p = data[i],
-            v = p[key];
-          if (v == null || p.quality !== 'valid') {
-            pen = false;
-            continue;
-          }
-          if (pen) ctx.lineTo(x(i), y(v));
-          else ctx.moveTo(x(i), y(v));
-          pen = true;
+        ctx.rect(10, top, w - 81, base - top + 2);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.fillStyle = color;
+        const sparse = points.length < (w - 85) / 8;
+        for (const run of runs(data, key, points)) {
+          run.forEach((i, n) => {
+            const px = x(i),
+              py = y(data[i][key]!);
+            if (n) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+            // A sample without a neighbour has no line, so it always needs a mark.
+            if (sparse || run.length === 1) ctx.fillRect(px - 2, py - 2, 4, 4);
+          });
         }
         ctx.stroke();
         ctx.lineWidth = 1;
@@ -129,37 +155,41 @@ export function Scope({
             if ((selected < 0 ? data[i].status : data[i].checks?.[selected]?.[0]) === 'FAIL')
               ctx.fillRect(x(i), base - 3, 2, 4);
         }
+        ctx.restore();
       });
       ctx.strokeStyle = '#dbe9fc99';
       ctx.beginPath();
-      ctx.moveTo(x(index), 30);
-      ctx.lineTo(x(index), h - 30);
+      if (point && at[index] >= left && at[index] <= right) {
+        ctx.moveTo(x(index), 30);
+        ctx.lineTo(x(index), h - 30);
+      }
       ctx.stroke();
       ctx.fillStyle = '#afc4d7';
       if (last) {
         el.dataset.drawn = last.time;
-        ctx.fillText(data[0].time.slice(11, 23), 12, h - 9);
-        ctx.fillText(last.time.slice(11, 23) + ' UTC', w - 151, h - 9);
+        ctx.fillText(new Date(left).toISOString().slice(11, 23), 12, h - 9);
+        ctx.fillText(new Date(right).toISOString().slice(11, 23) + ' UTC', w - 151, h - 9);
       }
     }
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [rows, index, offset, windowSec, selected]);
+  }, [rows, times, index, offset, seconds, selected]);
   return (
     <>
       <div className="strip">
-        {[2, 10, 30, 60].map((s) => (
+        {[2, 10, 30, 60, 0].map((s) => (
           <button
             key={s}
-            aria-pressed={s === windowSec}
+            aria-pressed={s === seconds}
             onClick={() => {
               zoom(s);
+              unfit();
               pan(0);
             }}
           >
-            {s}s
+            {s ? s + 's' : 'All'}
           </button>
         ))}
         <span>{point ? '#' + point.seq + ' · ' + point.quality : 'Awaiting samples'}</span>
@@ -171,8 +201,8 @@ export function Scope({
           drag.current = [e.clientX, offset];
           e.currentTarget.setPointerCapture(e.pointerId);
           freeze();
-          if (size) {
-            const at = Math.max(
+          if (data.length) {
+            const spot = Math.max(
               0,
               Math.min(
                 1,
@@ -180,7 +210,7 @@ export function Scope({
                   (e.currentTarget.clientWidth - 85),
               ),
             );
-            pick(data[Math.round(at * (size - 1))]);
+            pick(data[choose(left + spot * span)]);
           }
         }}
         onPointerUp={() => (drag.current = [])}
@@ -194,8 +224,8 @@ export function Scope({
               Math.max(
                 0,
                 Math.min(
-                  rows.length - size,
-                  Math.round(drag.current[1] + ((drag.current[0] - e.clientX) * size) / box.width),
+                  total - span,
+                  drag.current[1] + ((drag.current[0] - e.clientX) * span) / (box.width - 85),
                 ),
               ),
             );
