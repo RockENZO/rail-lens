@@ -84,3 +84,34 @@ def test_rules_and_debounce():
     assert [e[1]['status'] for e in events]==['OPEN','RECOVERED']
     assert events[-1][1]['min_mv']==1898
     assert proc.snapshot()['statistics']['max_mv']==2000
+
+from backend.workbench.live.agent import Tool,plan,graph,compare
+from time import sleep,monotonic
+
+def wait_for(c,url,status):
+    end=monotonic()+5
+    while monotonic()<end:
+        entries=c.get(url+'/measurements?only=investigation&latest=true').json()
+        if entries and entries[-1]['data']['status']==status:return entries[-1]['data']
+        sleep(.03)
+    pytest.fail(str(entries)[-500:])
+
+def test_agent(dsn):
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        url=create(c,setup_board(c),source='manual',mode='ollama')
+        c.app.state.live.model.name=''
+        c.post(url+'/start')
+        rows=[dict(seq=i,timestamp=now().isoformat(),voltage=1.8,temperature=25) for i in (1,2)]
+        c.post(url+'/measurements',json=rows).raise_for_status()
+        result=wait_for(c,url,'completed')
+        assert result['observed_facts']['fail']==2 and result['provider'].startswith('deterministic')
+        assert result['potentially_affected_nodes']==['U9']
+        assert result['supporting_evidence'][0]['revision']=='DEMO-A'
+        c.post(url+'/ask',json={'question':'What changed in the last 30 seconds?'}).raise_for_status()
+        assert wait_for(c,url,'completed')['comparisons']['compare_windows']['first_half']['fail']==1
+
+def test_agent_tools():
+    with pytest.raises(ValidationError):Tool(name='apply_voltage')
+    assert plan('compare previous successful session')[-1].name=='compare_sessions'
+    assert graph([dict(source='A',target='B'),dict(source='B',target='A')],'A')['downstream']==['B']
+    assert compare([])['rise_before_drop'] is None

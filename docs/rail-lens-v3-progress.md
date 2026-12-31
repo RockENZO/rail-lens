@@ -15,3 +15,7 @@ TypeScript build, six Node tests and live Chrome acquisition, freeze, reconnect,
 ## Phase 3
 
 Four phase tests passed. In-process millivolt checks snapshot reviewed specifications, track a 64-frame window and group violations without suppressing individual FAIL results. Started a separate 1800 s acquisition soak. Next isolate investigation work.
+
+## Phase 4
+
+Six live tests pass including automatic investigation, model fallback, graph and time-window calls. Snapshots include the exact committed cursor and approved sources. Next exercise human priority and stale responses.

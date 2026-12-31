@@ -13,6 +13,7 @@ from typing import Literal
 from ...schemas import Model
 from .contracts import Config,Event,Frame,Scenario,now
 from .journal import Journal
+from .agent import Question,LocalModel,schedule
 from .rules import compile_rules,Processor
 from .sources import Simulator,normalize,parse
 
@@ -35,6 +36,7 @@ class Session:
         self.cache=deque(maxlen=128)
         self.changed=asyncio.Event()
         self.task=None
+        self.analysis=None
         self.csv=parse(config.csv) if config.csv else None
         self.sim=Simulator(config)
         self.sim.scenario=self.state['scenario']
@@ -84,8 +86,12 @@ class Session:
             items.append(('samples',dict(rows=rows,source=self.config.source,source_id=self.config.source_id,
                                     rail=self.config.rail,component=self.config.component,scenario=s['scenario'])))
         items.extend(incidents)
-        await self.save(items,**processor.snapshot(),seq=last,count=s['count']+len(frames),gaps=s['gaps']+gaps,
+        totals=self.state.get('totals',dict(PASS=0,FAIL=0,UNKNOWN=0)).copy()
+        for row in rows:totals[row['status']]+=1
+        await self.save(items,totals=totals,**processor.snapshot(),seq=last,count=s['count']+len(frames),gaps=s['gaps']+gaps,
                         duplicates=s['duplicates']+duplicates,latest_time=previous.isoformat() if previous else None)
+        if incidents and self.state['automatic'] and not self.hub.closing:
+            await schedule(self,'Investigate the changed incident',incidents[-1][1],True)
         return dict(accepted=len(rows),duplicates=duplicates,gaps=gaps,cursor=self.state['cursor'])
 
     async def produce(self):
@@ -136,6 +142,8 @@ class Hub:
         self.db=Journal(store)
         self.board=board
         self.sessions={}
+        self.slots=asyncio.Semaphore(2)
+        self.model=LocalModel()
         self.closing=False
 
     async def get(self,sid):
@@ -201,6 +209,13 @@ def mount(app,store,board):
             if session.state['status']!='running' or session.config.source not in ('manual','serial','scpi','mock'):
                 raise HTTPException(409,'Start a push source first.')
             return await session.ingest(frames)
+
+    @app.post(path+'/ask')
+    async def ask(sid:UUID,body:Question):
+        s=await hub.get(sid)
+        async with s.lock:
+            await schedule(s,body.question)
+            return s.state['active']
 
     @app.post(path+'/{action}')
     async def control(sid:UUID,action:Literal['start','stop','pause','resume','scenario','reset','replay'],body:Control=Control()):
