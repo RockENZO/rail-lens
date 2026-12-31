@@ -67,3 +67,20 @@ def test_lifecycle(dsn):
     with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
         assert c.get(other).json()['state']['status']=='paused'
         assert len(c.get(url+'/measurements').json())==end
+
+from backend.workbench.live.rules import Processor,verify
+
+def test_rules_and_debounce():
+    rule=dict(ref='U9',pin='V+',rows=[dict(limits=[1900,5500],ambient=[-55,150])])
+    cfg=Config(board_id='board',rail='VDD')
+    proc=Processor(cfg,{'checks':[rule]}, {})
+    events=[]
+    for seq,(v,t,status) in enumerate([(1900,25,'PASS'),(5500,150,'PASS'),(2000,None,'UNKNOWN'),(2000,151,'UNKNOWN')],1):
+        assert verify(rule,dict(mv=v,c=t,quality='valid'))[0]==status
+    for seq,v in enumerate([2000,1899,1898,1899,1901,1916,2000],1):
+        p=dict(seq=seq,time=str(seq),mv=v,c=25,quality='valid')
+        events.extend(proc.process(p,seq))
+        if seq==2:assert p['status']=='FAIL' and not events
+    assert [e[1]['status'] for e in events]==['OPEN','RECOVERED']
+    assert events[-1][1]['min_mv']==1898
+    assert proc.snapshot()['statistics']['max_mv']==2000

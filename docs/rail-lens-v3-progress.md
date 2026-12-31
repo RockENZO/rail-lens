@@ -11,3 +11,7 @@ Three live tests passed with pgvector including lifecycle, retained cursors and 
 ## Phase 2
 
 TypeScript build, six Node tests and live Chrome acquisition, freeze, reconnect, pause, stop and replay passed. Canvas uses bounded min/max envelopes. Next add streaming decisions.
+
+## Phase 3
+
+Four phase tests passed. In-process millivolt checks snapshot reviewed specifications, track a 64-frame window and group violations without suppressing individual FAIL results. Started a separate 1800 s acquisition soak. Next isolate investigation work.

@@ -13,6 +13,7 @@ from typing import Literal
 from ...schemas import Model
 from .contracts import Config,Event,Frame,Scenario,now
 from .journal import Journal
+from .rules import compile_rules,Processor
 from .sources import Simulator,normalize,parse
 
 log=logging.getLogger(__name__)
@@ -74,10 +75,16 @@ class Session:
         items=[]
         if gaps or duplicates:
             items.append(('gap',dict(missing=gaps,duplicates=duplicates,previous=s['seq'],last=last)))
+        processor=Processor(self.config,self.rules,s)
+        incidents=[]
         if rows:
+            cursor=s['cursor']+len(items)+1
+            for p in rows:
+                incidents.extend(processor.process(p,cursor))
             items.append(('samples',dict(rows=rows,source=self.config.source,source_id=self.config.source_id,
                                     rail=self.config.rail,component=self.config.component,scenario=s['scenario'])))
-        await self.save(items,seq=last,count=s['count']+len(frames),gaps=s['gaps']+gaps,
+        items.extend(incidents)
+        await self.save(items,**processor.snapshot(),seq=last,count=s['count']+len(frames),gaps=s['gaps']+gaps,
                         duplicates=s['duplicates']+duplicates,latest_time=previous.isoformat() if previous else None)
         return dict(accepted=len(rows),duplicates=duplicates,gaps=gaps,cursor=self.state['cursor'])
 
@@ -149,7 +156,7 @@ class Hub:
         loads=[r for r in board['records'] if r['kind']=='edge' and r['source']==config.rail]
         if config.component and not any(r['target']==config.component for r in loads):
             raise HTTPException(422,'Component must be a direct reviewed load.')
-        rules=dict(board_revision=board['source']['revision'],edges=[r for r in board['records'] if r['kind']=='edge'])
+        rules=await asyncio.to_thread(compile_rules,self.store,board,config)
         try:
             session=Session(self,config,rules)
         except (ValueError,csv.Error) as exc:
