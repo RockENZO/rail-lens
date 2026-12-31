@@ -177,3 +177,29 @@ def test_revision_pin_and_review_gate(dsn):
             assert c.post('/api/sessions',json=dict(board_id=board,**invalid)).status_code==422
         draft,_=intake(c,'sensor.xml',Path('demo/sensor.xml').read_bytes(),{})
         assert c.post('/api/sessions',json=dict(board_id=draft,rail='VDD')).status_code==409
+
+def test_instruments(dsn,monkeypatch):
+    from backend.workbench.live.instrument import forward,Mock,Scpi,Serial,frames
+    monkeypatch.setattr('backend.workbench.live.instrument.time.sleep',lambda _:None)
+    class Device:
+        name='mock'
+        calls=[]
+        def query(self,text):
+            self.calls.append(text)
+            return 'DMM' if text=='*IDN?' else '1.81'
+        def read_until(self,*args):
+            return b'{"voltage":1.95}\n'
+        def close(self):self.calls.append('closed')
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        board=setup_board(c)
+        for kind,connect in [('serial',lambda:Serial(Device())),('scpi',lambda:Scpi(Device())),('mock',Mock)]:
+            path=create(c,board,source=kind)
+            c.post(path+'/start').raise_for_status()
+            forward(c,path,kind,connect,2)
+            assert c.get(path).json()['state']['count']==2
+        assert Device.calls==['closed','*IDN?','FETCh?','FETCh?','closed']
+    attempts=iter([None,Mock()])
+    stream=frames(lambda:next(attempts),0,.01)
+    assert next(stream).quality=='disconnected'
+    assert next(stream).voltage==2
+    stream.close()

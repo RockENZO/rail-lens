@@ -27,3 +27,7 @@ Seven phase tests passed including late provider completion and recovery races. 
 ## Phase 6
 
 Reviewed terminal and region mapping with interactive live network and page navigation. 32 live and KiCad tests and one Chromium flow passed. Instrument coverage next.
+
+## Phase 7
+
+Opt-in passive serial, fixed VISA queries and mock feed verified via test doubles. Nine live tests passed after correcting the HTTP client import to httpx2. Physical devices untested. Next benchmark.
