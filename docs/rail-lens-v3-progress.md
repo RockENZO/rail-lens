@@ -48,4 +48,13 @@ Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten l
 - [x] Added operational scripts, API protocol, diagrams, learning guide, instrument instructions and performance records.
 - [ ] Finish the acquisition soak, confirm test database shutdown with volume intact, then check remote CI.
 
+## Review follow-up · 2026-12-31
+
+- [x] Voltage slope uses elapsed source time. Simulated frames are stamped on the sampling grid.
+- [x] Live investigation windows use receipt time and valid timestamps. Recorded CSV uses its own valid timestamps.
+- [x] A cancelled investigation keeps its slot until its context thread exits. Engineer requests go ahead of automatic work.
+- [x] 67 Python tests with PostgreSQL 16 and pgvector 0.6, 7 Node tests, the UI build and the live Chromium flow passed on Linux. The two flows that need the TMP116 PDF run in CI.
+
+Next let the local model choose read-only tools itself. It can currently pick only one of four follow-up checks.
+
 Limits include one local writer, one monitored rail per session, a bounded English intent planner, diagnostic choice only for local inference, no physical device validation and no measured guarantee of sustained exact stress throughput. No hosted service or distributed database required.
