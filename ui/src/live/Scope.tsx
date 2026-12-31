@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {envelope,type Channel,type Point} from './data'
 const channels:[Channel,string,string,string][]=[['mv','Voltage','mV','#63ebc4'],['ma','Current','mA','#79baff'],['c','Ambient','°C','#ffc971']]
-export function Scope({rows,rate,freeze,pick}:{rows:Point[],rate:number,freeze:()=>void,pick:(p:Point)=>void}){
+export function Scope({rows,rate,freeze,pick,selected}:{selected:number,rows:Point[],rate:number,freeze:()=>void,pick:(p:Point)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null)
  const [windowSec,zoom]=useState(10),[offset,pan]=useState(0),[cursor,move]=useState<number|null>(null)
  const drag=useRef<number[]>([])
@@ -51,14 +51,14 @@ export function Scope({rows,rate,freeze,pick}:{rows:Point[],rate:number,freeze:(
  if(pen)ctx.lineTo(x(i),y(v));else ctx.moveTo(x(i),y(v));pen=true
  }
  ctx.stroke();ctx.lineWidth=1
- if(channel===0){ctx.fillStyle='#ff775e';for(const i of points)if(data[i].status==='FAIL')ctx.fillRect(x(i),base-3,2,4)}
+ if(channel===0){ctx.fillStyle='#ff775e';for(const i of points)if((selected<0?data[i].status:data[i].checks?.[selected]?.[0])==='FAIL')ctx.fillRect(x(i),base-3,2,4)}
  })
  ctx.strokeStyle='#dbe9fc99';ctx.beginPath();ctx.moveTo(x(index),30);ctx.lineTo(x(index),h-30);ctx.stroke()
  ctx.fillStyle='#afc4d7'
  if(last){ctx.fillText(data[0].time.slice(11,23),12,h-9);ctx.fillText(last.time.slice(11,23)+' UTC',w-151,h-9)}
  }
  draw();const observer=new ResizeObserver(draw);observer.observe(el);return()=>observer.disconnect()
- },[rows,index,offset,windowSec])
+ },[rows,index,offset,windowSec,selected])
  return <>
  <div className="strip">{[2,10,30,60].map(s=><button key={s} aria-pressed={s===windowSec} onClick={()=>{zoom(s);pan(0)}}>{s}s</button>)}
  <span>{point?'#'+point.seq+' · '+point.quality:'Awaiting samples'}</span></div>

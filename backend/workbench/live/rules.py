@@ -36,7 +36,16 @@ def compile_rules(store,board,cfg):
                 rows.append(dict(limits=bounds(spec),ambient=[float(ambient[k]) for k in ('minimum','maximum')] if ambient else None,
                        source=packet['source'],evidence=spec['evidence'],reviewer=packet['reviewer'],record_id=spec['id']))
         checks.append(dict(ref=e['target'],pin=e['pin'],part=part,rows=rows))
-    return dict(board_revision=board['source']['revision'],edges=edges,checks=checks,blockers=blockers,
+    doc=store.document(cfg.board_id)
+    terminals={(t['ref'],t['function']):t['number'] for net in doc['intake'].get('nets',[])
+                if net['rail_id']==cfg.rail for t in net['terminals']}
+    for check in checks:
+        check['number']=terminals.get((check['ref'],check['pin']))
+    with store.connect() as db:
+        links=[r['body'] for r in db.execute('''SELECT body FROM visual_links
+          WHERE board_id=%s AND target IS NOT NULL AND body->>'status'='confirmed'
+          AND body->>'revision'=%s ORDER BY updated_at DESC LIMIT 24''',(cfg.board_id,board['source']['revision']))]
+    return dict(links=links,board_revision=board['source']['revision'],edges=edges,checks=checks,blockers=blockers,
                 version=1,design_window=any(c['pin']=='design' for c in checks))
 
 def verify(check,p):

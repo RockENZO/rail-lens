@@ -1,12 +1,13 @@
+import {Network} from './Network'
 import {Investigation} from './Investigation'
 import {useEffect,useRef,useState} from 'react'
-import {api,message,post,type ListRow,type Mode,type DocumentRow,type Citation} from '../api'
+import {api,message,post,type ListRow,type Mode,type DocumentRow,type Citation,type Region} from '../api'
 import {demo} from '../visual'
 import {Ring,type Point} from './data'
 import {Scope} from './Scope'
 import './live.css'
 type Summary={id:string,config:{source:string,rail:string,board_id:string,rate:number,mode:Mode},status:string}
-export type Session=Summary & {state:{status:string,cursor:number,scenario:string,automatic:boolean,gaps:number,duplicates:number},rules:{board_revision:string,edges:{source:string,target:string,pin:string}[]}}
+export type Session=Summary & {state:{status:string,cursor:number,scenario:string,automatic:boolean,gaps:number,duplicates:number},rules:{checks:{ref:string,part:string,pin:string,number?:string}[],links:{target:string,region:Region,document_id:string,region_id:string}[],design_window:boolean,board_revision:string,edges:{source:string,target:string,pin:string}[]}}
 export type Entry={kind:string,cursor:number,received:string,data:{rows?:Point[],action?:string,status?:string,reason?:string,missing?:number,duplicates?:number}}
 const scenarios=['normal','droop','drop','spike','intermittent','heat','correlated','missing','invalid','disconnected','delayed','out_of_order']
 export function Live({docs,mode,reload,open}:{docs:ListRow[],mode:Mode,reload:()=>Promise<void>,open:(c:Citation)=>void}){
@@ -119,11 +120,11 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  {config.source==='manual'&&<form className="strip" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act('measurements',[{seq:(points.at(-1)?.seq||0)+1,timestamp:new Date().toISOString(),voltage:Number(f.get('v')),current:Number(f.get('a')),temperature:f.get('c')?Number(f.get('c')):null}])}}>
  <input name="v" placeholder="V" type="number" step="any" required/><input name="a" placeholder="A" type="number" step="any" required/><input name="c" placeholder="°C" type="number" step="any"/><button disabled={!running}>Sample</button></form>}
  {error&&<p role="alert">{error}</p>}
- <Scope key={frozen?'held':'live'} rows={shown} rate={config.rate} freeze={()=>freeze(shown)} pick={p=>{pick(p);highlight(config.rail)}}/>
+ <Scope selected={component?rules.checks.findIndex(c=>c.ref===component):-1} key={frozen?'held':'live'} rows={shown} rate={config.rate} freeze={()=>freeze(shown)} pick={p=>{pick(p);highlight(config.rail)}}/>
  <div className="strip"><strong>{last?.status||'Waiting'}</strong>{last?.quality} · {component||config.rail} · {last?.mv??'—'} mV · {last?.c?.toFixed(2)??'—'} °C</div>
  </section>
- <aside><h2>Reviewed supply · {rules.board_revision}</h2>
- {rules.edges.map(e=><button key={JSON.stringify(e)} aria-pressed={component===e.target||component===e.source} onClick={()=>highlight(e.target)}>{e.source} → {e.target} · {e.pin}</button>)}
+ <aside>
+ <Network session={session} selected={component} onSelect={highlight} point={last}/>
  <small>{config.rate} frames/s · {config.mode==='offline'?'Deterministic mode':'Local Ollama requested'}</small>
  <Investigation session={session} events={events} act={act} open={open} replay={!!replay} inspect={async issue=>{
  try{

@@ -23,3 +23,7 @@ Six live tests pass including automatic investigation, model fallback, graph and
 ## Phase 5
 
 Seven phase tests passed including late provider completion and recovery races. Chrome exposed lost rapid control changes. Serialized UI actions and verified acquisition, incident review, human questions, recovery and replay. Next trace selected evidence.
+
+## Phase 6
+
+Reviewed terminal and region mapping with interactive live network and page navigation. 32 live and KiCad tests and one Chromium flow passed. Instrument coverage next.

@@ -165,3 +165,15 @@ def test_human_priority(dsn):
         events=c.get(url+'/measurements?only=investigation').json()
         assert not any(e['data']['status']=='completed' for e in events)
         decide('auto_on')
+
+def test_revision_pin_and_review_gate(dsn):
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        board=setup_board(c)
+        session=c.get(create(c,board,revision='OTHER')).json()
+        assert session['rules']['checks'][0]['number']=='2'
+        assert session['rules']['checks'][0]['rows']==[]
+        assert create(c,board,component='U9')
+        for invalid in [dict(rail='U9'),dict(rail='VDD',component='U7')]:
+            assert c.post('/api/sessions',json=dict(board_id=board,**invalid)).status_code==422
+        draft,_=intake(c,'sensor.xml',Path('demo/sensor.xml').read_bytes(),{})
+        assert c.post('/api/sessions',json=dict(board_id=draft,rail='VDD')).status_code==409

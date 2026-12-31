@@ -1,4 +1,4 @@
-export type Point={seq:number,time:string,mv:number|null,ma:number|null,c:number|null,quality:string,status?:string,limits?:number[],flags?:string[],cursor:number}
+export type Point={seq:number,time:string,mv:number|null,ma:number|null,c:number|null,quality:string,checks?:[string,number|null][],status?:string,limits?:number[],flags?:string[],cursor:number}
 export class Ring<T>{
  private rows:T[]=[]
  private start=0
