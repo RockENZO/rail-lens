@@ -31,6 +31,13 @@ class OfflineExtractor:
         self.sha256 = sha256
 
     def extract(self, source, document):
+        if self.sha256 == "7dbf2364947b1cbb50fca0372b1669aff6d480cbc1f781438491407b072747db" and source.revision == "DEMO-A":
+            return Extraction(records=(Spec(id="demo-vplus",kind="spec",part="TMP116",pin="V+",
+                voltage=Interval(minimum="1.9",maximum="5.5"),unit="V",rating="recommended",
+                conditions="ambient_temperature",ambient_c=Interval(minimum="-55",maximum="150"),
+                condition_text="Free-air temperature -55 to 150 °C",
+                evidence=Evidence(page=1,region=Region(left=.045,top=.44,right=.955,bottom=.69),
+                                  excerpt="Offline transcription · SBOS740A §6.3 p.4 · V+ 1.9 to 5.5 V")),))
         if source.format == "image" and FIXTURE.is_file():
             fixture = json.loads(FIXTURE.read_text())
             if self.sha256 == fixture["sha256"]:

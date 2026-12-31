@@ -26,17 +26,29 @@ class Store:
             db.execute("SELECT pg_advisory_xact_lock(2936241)")
             db.execute(SCHEMA.read_text())
 
-    def enqueue(self, values):
+    def enqueue(self, values, reuse=False):
         with self.connect() as db:
+            if reuse:
+                db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",(values[3],))
+                existing = db.execute("""SELECT id,status FROM documents WHERE sha256=%s
+                    AND public_url IS NOT DISTINCT FROM %s AND supplied_revision IS NOT DISTINCT FROM %s
+                    AND focus_page IS NOT DISTINCT FROM %s AND mode=%s AND status<>'failed'
+                    ORDER BY created_at LIMIT 1""",values[3:]).fetchone()
+                if existing:
+                    return existing
             db.execute(
                 """INSERT INTO documents (id,filename,content,sha256,public_url,supplied_revision,focus_page,mode)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", values,
             )
 
+        return {"id":values[0],"status":"queued"}
+
     def list(self):
         with self.connect() as db:
             return db.execute(
                 """SELECT d.id,d.filename,d.status,d.error,d.attempts,r.revision,
+                          d.intake->'source'->>'format' AS format,
+                          d.intake->'source'->>'revision' AS source_revision,
                           EXISTS (SELECT 1 FROM engineering_records e
                               WHERE e.document_id=d.id AND e.kind='rail') AS board
                    FROM documents d LEFT JOIN reviews r ON r.document_id=d.id
@@ -142,21 +154,23 @@ class Store:
                 """SELECT e.document_id,e.body,r.packet->'source' AS source,
                           r.packet->>'reviewer' AS reviewer,r.packet->>'reviewed_at' AS reviewed_at
                    FROM engineering_records e JOIN reviews r ON r.document_id=e.document_id
-                   WHERE e.kind='spec' AND e.part=%s AND (%s::text IS NULL OR e.pin=%s)
+                   WHERE e.kind='spec' AND e.part=%s
+                         AND (r.revision<>'DEMO-A' OR %s::text='DEMO-A') AND (%s::text IS NULL OR e.pin=%s)
                          AND (%s::text IS NULL OR r.revision=%s)
                    ORDER BY e.pin,r.revision,e.document_id,e.record_id LIMIT 121""",
-                (part, pin, pin, revision, revision),
+                (part, revision, pin, pin, revision, revision),
             ).fetchall()
 
-    def search(self, query, mode, revision=None, document_id=None, size=6):
+    def search(self, query, mode, revision=None, document_id=None, size=6, timeout=60):
         model = embedding_model(mode)
         vector, warning = None, None
         if model and query.strip():
             try:
-                vector = embeddings([query], model)[0]
+                vector = embeddings([query], model, timeout=timeout)[0]
             except ModelError:
                 warning = "Semantic search unavailable. Returning keyword matches."
-        where = "WHERE (%s::text IS NULL OR r.revision=%s) AND (%s::text IS NULL OR d.id=%s)"
+        where = """WHERE ((%s::text IS NULL AND r.revision<>'DEMO-A') OR r.revision=%s)
+                   AND (%s::text IS NULL OR d.id=%s)"""
         params = (revision, revision, document_id, document_id)
         joins = "FROM chunks c JOIN reviews r ON r.document_id=c.document_id JOIN documents d ON d.id=c.document_id"
         with self.connect() as db:
@@ -177,7 +191,12 @@ class Store:
                        ORDER BY embedding <=> %s::vector,document_id,ordinal LIMIT %s""",
                     (*params, model, len(vector), json.dumps(vector), size * 3),
                 ).fetchall()
-        return {"hits": rrf([lexical, semantic], size), "embedding": model or None, "warning": warning}
+        hits = rrf([lexical, semantic], size)
+        for hit in hits:
+            reviewed = hit["ordinal"] < 0
+            hit.update(method="reviewed record" if reviewed else "source layout",
+                       review_status="approved" if reviewed else "source only")
+        return {"hits": hits, "embedding": model or None, "warning": warning}
 
     def add_measurements(self, board_id, rows, original=None):
         with self.connect() as db:

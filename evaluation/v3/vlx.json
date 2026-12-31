@@ -1,0 +1,70 @@
+{
+  "model": "omlab/VLX-Seek-1.5-10B",
+  "prompt": null,
+  "supplied_proposals": true,
+  "sha256": [
+    "7dfafba3d853691fe924942da75c244f71cc4345403345ade76d15ed85ad619f",
+    "72ed92b5e8f7dd7834b10a437261c7b96fc87646a291eea9ba0173c59a0dc5b7",
+    "0223b89e876044a5f7d5bef7871f126d0699c5748e30d00eb61cf2a02c999bb0"
+  ],
+  "runs": [
+    {
+      "query": "all electronic components",
+      "seconds": 29.84989791701082,
+      "predictions": [
+        {
+          "label": "all electronic components",
+          "region": {
+            "left": 0.052083333333333336,
+            "top": 0.10416666666666667,
+            "right": 0.25416666666666665,
+            "bottom": 0.3958333333333333
+          },
+          "confidence": null
+        },
+        {
+          "label": "all electronic components",
+          "region": {
+            "left": 0.40625,
+            "top": 0.10416666666666667,
+            "right": 0.6083333333333333,
+            "bottom": 0.3958333333333333
+          },
+          "confidence": null
+        },
+        {
+          "label": "all electronic components",
+          "region": {
+            "left": 0.40625,
+            "top": 0.6041666666666666,
+            "right": 0.6083333333333333,
+            "bottom": 0.8958333333333334
+          },
+          "confidence": null
+        },
+        {
+          "label": "all electronic components",
+          "region": {
+            "left": 0.74375,
+            "top": 0.6020833333333333,
+            "right": 0.9479166666666666,
+            "bottom": 0.8979166666666667
+          },
+          "confidence": null
+        }
+      ]
+    },
+    {
+      "query": "U99",
+      "seconds": 21.322276166989468,
+      "predictions": []
+    }
+  ],
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "matched_iou": 0.8753907835822003,
+  "exact_ref_with_box": 0.0,
+  "missing_false_positive": 0,
+  "child_peak_rss": 7551385600
+}

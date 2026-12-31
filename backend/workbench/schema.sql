@@ -87,3 +87,37 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 
 ALTER TABLE measurements ADD COLUMN IF NOT EXISTS file_id bigint REFERENCES measurement_files(id);
+
+-- v3. Immutable source ids scope each overlay to one drawing and board revision.
+CREATE TABLE IF NOT EXISTS visual_links (
+    board_id text NOT NULL REFERENCES reviews(document_id),
+    image_id text NOT NULL REFERENCES documents(id),
+    region_id text NOT NULL,
+    target text,
+    body jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(board_id,image_id,region_id),
+    FOREIGN KEY(board_id,target) REFERENCES engineering_records(document_id,record_id)
+);
+CREATE TABLE IF NOT EXISTS board_bom (
+    board_id text NOT NULL REFERENCES reviews(document_id),
+    ref text NOT NULL,
+    part text NOT NULL,
+    role text NOT NULL,
+    sha256 text NOT NULL,
+    PRIMARY KEY(board_id,ref),
+    FOREIGN KEY(board_id,ref) REFERENCES engineering_records(document_id,record_id)
+);
+CREATE INDEX IF NOT EXISTS document_hash_idx ON documents(sha256);
+
+CREATE TABLE IF NOT EXISTS live_sessions (
+ id uuid PRIMARY KEY, board_id text NOT NULL REFERENCES reviews(document_id),
+ config jsonb NOT NULL, rules jsonb NOT NULL, state jsonb NOT NULL,
+ created timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS live_events (
+ session_id uuid NOT NULL REFERENCES live_sessions(id),
+ cursor bigint NOT NULL, kind text NOT NULL, body jsonb NOT NULL,
+ PRIMARY KEY(session_id,cursor)
+);
+CREATE INDEX IF NOT EXISTS live_by_kind ON live_events(session_id,kind,cursor);

@@ -1,0 +1,40 @@
+{
+  "model": "tesseract/psm11",
+  "prompt": null,
+  "supplied_proposals": false,
+  "sha256": [
+    "7dfafba3d853691fe924942da75c244f71cc4345403345ade76d15ed85ad619f",
+    "72ed92b5e8f7dd7834b10a437261c7b96fc87646a291eea9ba0173c59a0dc5b7",
+    "0223b89e876044a5f7d5bef7871f126d0699c5748e30d00eb61cf2a02c999bb0"
+  ],
+  "runs": [
+    {
+      "query": "all",
+      "seconds": 0.22662062500603497,
+      "predictions": [
+        {
+          "label": "1v8",
+          "region": {
+            "left": 0.32708333333333334,
+            "top": 0.19583333333333333,
+            "right": 0.35833333333333334,
+            "bottom": 0.22291666666666668
+          },
+          "confidence": 0.74704521
+        }
+      ]
+    },
+    {
+      "query": "U99",
+      "seconds": 0.0696519169723615,
+      "predictions": []
+    }
+  ],
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "matched_iou": null,
+  "exact_ref_with_box": 0.0,
+  "missing_false_positive": 0,
+  "child_peak_rss": 42778624
+}

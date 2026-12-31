@@ -5,7 +5,7 @@ export type Candidate = {
   id:string; kind:'component'|'rail'|'edge'|'spec'; evidence:Evidence;
   part?:string; label?:string; pin?:string; source?:string; target?:string;
 };
-export type ListRow = {
+export type ListRow = {format?:string; source_revision?:string;
   id:string; filename:string; status:'queued'|'running'|'ready'|'failed';
   error:string|null; attempts:number; board:boolean; revision:string|null;
 };
@@ -32,7 +32,7 @@ export async function api<T>(path:string, options?:RequestInit):Promise<T> {
   if (!response.ok) {
     const detail = body.detail;
     throw new Error(typeof detail === 'string' ? detail :
-      Array.isArray(detail) ? detail.map(row => row.msg).join('; ') : 'Request failed.');
+      typeof detail?.error==='string' ? detail.error : Array.isArray(detail) ? detail.map(row => row.msg).join('; ') : 'Request failed.');
   }
   return body as T;
 }

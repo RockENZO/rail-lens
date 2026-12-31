@@ -121,3 +121,24 @@ def rrf(rankings: list[list[dict]], size: int) -> list[dict]:
             hits[key] = hit
     return [{**hits[key], "score": scores[key]} for key in
             sorted(scores, key=lambda key: (-scores[key], key))[:size]]
+
+
+def rerank(query, hits):
+    """Optional isolated model. Preserve RRF scores and order if it cannot run."""
+    import subprocess
+    from pathlib import Path
+    python = os.getenv('RAIL_RANK_PYTHON')
+    checkpoint = os.getenv('RAIL_RANK_MODEL')
+    if not (python and checkpoint and len(hits)>1):
+        return hits,None
+    script = Path(__file__).resolve().parents[2]/'scripts/rerank.py'
+    try:
+        result = subprocess.run([python,str(script),checkpoint],input=json.dumps([query,[h['body'] for h in hits]]),
+                                capture_output=True,text=True,timeout=12,check=True)
+        scores=json.loads(result.stdout)
+        if not isinstance(scores,list) or len(scores)!=len(hits) or not all(math.isfinite(s) for s in scores):
+            raise ValueError()
+        ranked=[dict(h,rerank_score=s) for h,s in zip(hits,scores,strict=True)]
+        return sorted(ranked,key=lambda h:-h['rerank_score']),None
+    except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+        return hits,'Cross-encoder unavailable. Preserving hybrid order.'

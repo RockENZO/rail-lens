@@ -1,0 +1,4 @@
+rail,voltage,unit,ambient_c,label
+VDD,2.00,V,25,A · Nominal
+VDD,1800,mV,85,B · Droop
+VDD,2.00,V,,C · No ambient

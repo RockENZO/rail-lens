@@ -28,6 +28,7 @@ export function Documents({documents,selected,citation,mode,reload,select}:Props
     try {
       const data = new FormData(form);
       data.set('mode',mode);
+      data.set('reuse','true');
       const result = await upload<{id:string}>('/documents',data);
       form.reset();
       await reload();

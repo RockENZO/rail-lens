@@ -1,0 +1,17 @@
+{
+  "platform": "Apple Silicon macOS, 64 GiB unified memory",
+  "vlx_source": "af68165b1d5226bb3091698b923d82f49abfec3b",
+  "vlx_weights": "omlab/VLX-Seek-1.5-10B@dd327bfb5866273e7c80e049ed7e14dff3e2a847",
+  "vlx_device": "mps",
+  "vlx_task": "detect",
+  "vlx_max_new_tokens": 256,
+  "automatic_proposals": "fushh7/WeDetect@3b9d0670cbf300d0b48f900ae87a6c4785d88939",
+  "ollama": "qwen4:35b-a3b-nvfp4@3586b16b4539",
+  "vision_num_predict": 1024,
+  "verdict_num_predict": 128,
+  "temperature": 0,
+  "ocr": "Tesseract 5.5.3 --psm 11",
+  "iou_threshold": 0.5,
+  "retrieval": "offline-hash-v1 and PostgreSQL FTS, no cross-encoder",
+  "child_peak_rss_units": "bytes on Darwin, excludes external Ollama and is not unified GPU memory"
+}
