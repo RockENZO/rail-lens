@@ -1,0 +1,127 @@
+import {useEffect,useRef,useState} from 'react'
+import {api,message,post,type ListRow,type Mode,type DocumentRow,type Citation} from '../api'
+import {demo} from '../visual'
+import {Ring,type Point} from './data'
+import {Scope} from './Scope'
+import './live.css'
+type Summary={id:string,config:{source:string,rail:string,board_id:string,rate:number,mode:Mode},status:string}
+export type Session=Summary & {state:{status:string,cursor:number,scenario:string,automatic:boolean,gaps:number,duplicates:number},rules:{board_revision:string,edges:{source:string,target:string,pin:string}[]}}
+export type Entry={kind:string,cursor:number,received:string,data:{rows?:Point[],action?:string,status?:string,reason?:string,missing?:number,duplicates?:number}}
+const scenarios=['normal','droop','drop','spike','intermittent','heat','correlated','missing','invalid','disconnected','delayed','out_of_order']
+export function Live({docs,mode,reload,open}:{docs:ListRow[],mode:Mode,reload:()=>Promise<void>,open:(c:Citation)=>void}){
+ const [sessions,list]=useState<Summary[]>([]),[id,select]=useState(localStorage.getItem('rail-live')||'')
+ const [board,setBoard]=useState(''),[rails,setRails]=useState<string[]>([]),[rail,setRail]=useState(''),[revision,rev]=useState('')
+ const [source,choose]=useState('synthetic'),[csv,file]=useState(''),[rate,hz]=useState(20),[seed,random]=useState(7)
+ const [error,fail]=useState(''),[busy,wait]=useState(false)
+ async function refresh(){list(await api<Summary[]>('/sessions'))}
+ useEffect(()=>{refresh().catch(e=>fail(message(e)))},[])
+ useEffect(()=>{let valid=true
+ if(board)api<DocumentRow>('/documents/'+board).then(row=>{if(valid){
+ const values=row.packet!.records.filter(r=>r.kind==='rail').map(r=>r.id);setRails(values);setRail(values[0])}}).catch(e=>fail(message(e)))
+ return()=>{valid=false}},[board])
+ function change(v:string){select(v);localStorage.setItem('rail-live',v)}
+ async function create(example:boolean){
+ wait(true);fail('')
+ try{
+ const cfg=example?{board_id:(await demo()).board_id,rail:'VDD',revision:'DEMO-A',source:'synthetic'}:
+ {board_id:board,rail,revision:revision||null,source,csv:source==='csv'?csv:null}
+ const session=await post<Session>('/sessions',{...cfg,source_id:cfg.source+'-01',mode,rate,seed})
+ change(session.id);await Promise.all([reload(),refresh()])
+ }catch(e){fail(message(e))}finally{wait(false)}
+ }
+ return <div className="live">
+ <aside><h2>Test bench</h2><button className="primary" disabled={busy} onClick={()=>create(true)}>Load live demo</button>
+ <small>Intermittent power rail failure · synthetic board</small>
+ <label>Test sessions<select value={id} onChange={e=>change(e.target.value)}><option value="">Select session</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.config.rail} · {s.config.source} · {s.id.slice(0,6)}</option>)}</select></label>
+ <details open={!id}><summary>New acquisition</summary>
+ <label>Reviewed board<select value={board} onChange={e=>setBoard(e.target.value)}><option value="">Select board</option>{docs.filter(d=>d.board).map(d=><option key={d.id} value={d.id}>{d.filename} · {d.revision}</option>)}</select></label>
+ <label>Power rail<select value={rail} onChange={e=>setRail(e.target.value)}>{rails.map(r=><option key={r}>{r}</option>)}</select></label>
+ <label>Document revision<input value={revision} onChange={e=>rev(e.target.value)}/></label>
+ <label>Source<select value={source} onChange={e=>choose(e.target.value)}>{['synthetic','manual','csv','mock','serial','scpi'].map(s=><option key={s}>{s}</option>)}</select></label>
+ {source==='csv'&&<input aria-label="Timed CSV" type="file" accept=".csv" onChange={async e=>file(await e.target.files?.[0]?.text()||'')}/>}
+ <label>Frames / s<input type="number" value={rate} onChange={e=>hz(+e.target.value)}/></label>
+ <label>Seed<input type="number" value={seed} onChange={e=>random(+e.target.value)}/></label>
+ <button disabled={busy||!board||!rail} onClick={()=>create(false)}>Create session</button>
+ </details>
+ {error&&<p role="alert">{error}</p>}</aside>
+ {id?<Run key={id} id={id} open={open} change={async v=>{change(v);await refresh()}}/>:<section className="intro"><h2>Investigating an Intermittent Power Rail Failure</h2><p>Load the sensor board to monitor VDD, current and ambient temperature. No instrument connection required.</p></section>}
+ </div>
+}
+function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citation)=>void}){
+ const base='/sessions/'+id
+ const [session,set]=useState<Session>(),[error,fail]=useState(''),[link,connect]=useState('Connecting')
+ const [points,render]=useState<Point[]>([]),[events,timeline]=useState<Entry[]>([]),[frozen,freeze]=useState<Point[]>()
+ const [selected,pick]=useState<Point>(),[component,highlight]=useState(''),[fps,frequency]=useState(15)
+ const [replay,play]=useState<{after:number,until:number,speed:number}>(),[speed,multiply]=useState(2)
+ const pending=useRef(false)
+ const refresh=()=>api<Session>(base).then(set)
+ useEffect(()=>{refresh().catch(e=>fail(message(e)))},[])
+ useEffect(()=>{
+ let closed=false,timer=0,socket:WebSocket|undefined,after=replay?.after||0,dirty=false
+ const buffer=new Ring<Point>(20000),log=new Ring<Entry>(120)
+ function receive(e:Entry){
+ if(e.cursor<=after)return
+ if(after&&e.cursor!==after+1)fail('Timeline gap at '+after)
+ after=e.cursor;dirty=true
+ if(e.data.rows)for(const row of e.data.rows)buffer.push({...row,cursor:e.cursor})
+ else {log.push(e);if(!replay&&e.kind==='control')refresh().catch(e=>fail(message(e)))}
+ }
+ async function start(){
+ try{
+ if(!after&&!replay){
+ const history=await api<Entry[]>(base+'/measurements?latest=true&limit=50')
+ history.forEach(receive)
+ }
+ if(closed)return
+ socket=new WebSocket('ws://'+location.host+'/ws'+base+'?after='+after+(replay?'&until='+replay.until+'&speed='+replay.speed:''))
+ socket.onopen=()=>connect(replay?'Replay':'Connected')
+ socket.onmessage=m=>{const e=JSON.parse(m.data);if(e.kind)receive(e)}
+ socket.onclose=()=>{if(closed)return;if(replay&&after===replay.until){connect('Replay complete');return}
+ connect('Disconnected · retrying');timer=window.setTimeout(start,1000)}
+ }catch(e){if(!closed){fail(message(e));timer=window.setTimeout(start,2000)}}
+ }
+ render([]);timeline([]);freeze(undefined);pick(undefined);void start()
+ const paint=window.setInterval(()=>{if(dirty){render(buffer.list());timeline(log.list().reverse());dirty=false}},1000/fps)
+ return()=>{closed=true;clearTimeout(timer);clearInterval(paint);socket?.close()}
+ },[replay,fps])
+ async function act(action:string,args:object={}){
+ if(pending.current)return
+ pending.current=true;fail('')
+ try{
+ if(action==='replay')play(await post(base+'/replay',{speed,...args}))
+ else if(action==='reset')change((await post<Session>(base+'/reset',{})).id)
+ else if(action==='measurements'){await post(base+'/measurements',args);await refresh()}
+ else set(await post<Session>(base+'/'+action,args))
+ }catch(e){fail(message(e))}finally{pending.current=false}
+ }
+ if(!session)return <p role="status">{error||'Opening session…'}</p>
+ const {state,config,rules}=session
+ const shown=frozen||points,last=selected||shown.at(-1)
+ const running=state.status==='running'
+ return <>
+ <section>
+ <div className="strip"><b>{config.rail} / {config.source.toUpperCase()}</b><span>{link} · {state.status}</span>
+ <button disabled={!!replay||state.status==='stopped'} onClick={()=>act(running?'pause':state.status==='paused'?'resume':'start')}>{running?'Pause acquisition':state.status==='paused'?'Resume':'Start'}</button>
+ <button disabled={!['running','paused'].includes(state.status)} onClick={()=>act('stop')}>Stop</button>
+ <button onClick={()=>act('reset')}>Reset</button></div>
+ <div className="strip">
+ {config.source==='synthetic'&&<select aria-label="Scenario" value={state.scenario} onChange={e=>act('scenario',{scenario:e.target.value})}>{scenarios.map(s=><option key={s}>{s}</option>)}</select>}
+ <button onClick={()=>{if(frozen){freeze(undefined);pick(undefined)}else freeze(points)}}>{frozen?'Jump to latest':'Freeze view'}</button>
+ <select aria-label="Rendering FPS" value={fps} onChange={e=>frequency(+e.target.value)}>{[10,15,20,30].map(n=><option value={n} key={n}>{n} FPS</option>)}</select>
+ <select aria-label="Replay speed" value={speed} onChange={e=>multiply(+e.target.value)}>{[.5,1,2,5,10].map(n=><option value={n} key={n}>{n}×</option>)}</select>
+ <button onClick={()=>replay?play(undefined):act('replay')}>{replay?'Exit replay':'Replay'}</button>
+ </div>
+ {config.source==='manual'&&<form className="strip" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act('measurements',[{seq:(points.at(-1)?.seq||0)+1,timestamp:new Date().toISOString(),voltage:Number(f.get('v')),current:Number(f.get('a')),temperature:f.get('c')?Number(f.get('c')):null}])}}>
+ <input name="v" placeholder="V" type="number" step="any" required/><input name="a" placeholder="A" type="number" step="any" required/><input name="c" placeholder="°C" type="number" step="any"/><button disabled={!running}>Sample</button></form>}
+ {error&&<p role="alert">{error}</p>}
+ <Scope key={frozen?'held':'live'} rows={shown} rate={config.rate} freeze={()=>freeze(shown)} pick={p=>{pick(p);highlight(config.rail)}}/>
+ <div className="strip"><strong>{last?.status||'Waiting'}</strong>{last?.quality} · {component||config.rail} · {last?.mv??'—'} mV · {last?.c?.toFixed(2)??'—'} °C</div>
+ </section>
+ <aside><h2>Reviewed supply · {rules.board_revision}</h2>
+ {rules.edges.map(e=><button key={JSON.stringify(e)} aria-pressed={component===e.target||component===e.source} onClick={()=>highlight(e.target)}>{e.source} → {e.target} · {e.pin}</button>)}
+ <small>{config.rate} frames/s · {config.mode}</small>
+ </aside>
+ <footer><h3>Event timeline · {link} · {points.length} buffered</h3>
+ {events.map(e=><div key={e.cursor}>#{e.cursor}　{e.received.slice(11,23)}　{e.kind}　{e.data.action||e.data.status||e.data.reason||JSON.stringify(e.data)}</div>)}</footer>
+ </>
+}

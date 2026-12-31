@@ -7,3 +7,7 @@ Remote main a9e5d7c, local visual workbench 3aed959. Existing Node 5/5, Python 4
 ## Phase 1
 
 Three live tests passed with pgvector including lifecycle, retained cursors and WebSocket replay. TestClient initially supplied a disallowed Host. Tests now use localhost without weakening origin checks. Next build synchronized charts.
+
+## Phase 2
+
+TypeScript build, six Node tests and live Chrome acquisition, freeze, reconnect, pause, stop and replay passed. Canvas uses bounded min/max envelopes. Next add streaming decisions.
