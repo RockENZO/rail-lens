@@ -46,7 +46,8 @@ Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten l
 - [x] Real Chromium workflow exercised the controls, source navigation, historical replay and both downloads. A controlled waiting provider enabled interruption and redirection. Latest sample age at draw measured 76 ms P95 in the 12-second browser run.
 - [x] make setup, make dev on loopback and HTTP mock reader verified. 12 frames passed. Server shut down gracefully. make test passed 60 Python and 7 Node tests including PostgreSQL, TypeScript build and live module checks. make browser passed all 3 workflows.
 - [x] Added operational scripts, API protocol, diagrams, learning guide, instrument instructions and performance records.
-- [ ] Finish the acquisition soak, confirm test database shutdown with volume intact, then check remote CI.
+- [x] Acquisition soak finished on Linux and remote CI passed.
+- [ ] Confirm test database shutdown with the Compose volume intact.
 
 ## Review follow-up · 2026-12-31
 
@@ -59,7 +60,7 @@ Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten l
 
 - [x] Seven typed read-only tools with argument validation, reviewed scope, a step and time budget, repeat detection and journaled calls.
 - [x] Real model runs on development and held-out questions. See [evaluation](evaluation-v3.md#tool-choice-by-a-local-model).
-- [ ] 30-minute soaks at 20 and 1,000 frames/s in progress.
+- [x] 30-minute soaks at 20 and 1,000 frames/s with no missing frames and flat peak memory. See [performance](performance-v3.md#endurance).
 
 ## Backlog in order
 
@@ -72,5 +73,7 @@ Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten l
 7. Enlarge the retrieval set. Recall@6 rests on two queries.
 8. Monitor more than one rail per session.
 9. Provide a documented start command for machines without Docker.
+10. Measure browser memory over 30 minutes.
+11. Answer questions about lost or duplicated samples. The held-out model run missed this one.
 
 Limits include one local writer, one monitored rail per session, a bounded English intent planner, diagnostic choice only for local inference, no physical device validation and no measured guarantee of sustained exact stress throughput. No hosted service or distributed database required.

@@ -74,7 +74,7 @@ The current TPS7A20 PDF digest beginning d742b23b was explicitly checked against
 | [Held out](../evaluation/live/selection-heldout.json) | 10/12 | 11/12 | 26 | 10 |
 | [Development](../evaluation/live/selection-development.json) | 6/6 | 6/6 | 14 | 5 |
 
-The model was Qwen2.5-3B-Instruct, Q4_K_M GGUF, on four CPU cores without a GPU. A 1,000 frame/s soak shared the machine, so the recorded call times are not a latency benchmark. Every refusal was handled without affecting the numeric verdict. Most were repeated calls. The held-out misses were "List the earlier incidents in this session", which reached the right tool on the second call, and "Were any samples lost or duplicated?", which never did. One board, one fault and short English questions limit what these numbers show. They do not measure diagnosis quality.
+The model was Qwen2.5-3B-Instruct, Q4_K_M GGUF, on four CPU cores without a GPU. A 1,000 frame/s soak shared the machine, so the recorded call times are not a latency benchmark. Every refusal was handled without affecting the numeric verdict. All were repeated calls. The held-out misses were "List the earlier incidents in this session", which reached the right tool on the second call, and "Were any samples lost or duplicated?", which never did. One board, one fault and short English questions limit what these numbers show. They do not measure diagnosis quality.
 
 Reproduce with an Ollama model installed.
 
