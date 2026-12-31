@@ -30,7 +30,7 @@ type Job = {
   recommended_checks?: string[];
   prior_incidents?: number;
   supporting_evidence?: (Citation & { ref: string; pin: string; limits: number[] })[];
-  trace?: { tool: string; duration_ms: number; error: string | null }[];
+  trace?: { tool: string; duration_ms: number; error: string | null; selected_by?: string }[];
   comparisons?: object;
 };
 type Props = {
@@ -184,10 +184,11 @@ export function Investigation({ session, events, act, open, inspect, replay }: P
               )}
               <details>
                 <summary>Tool results</summary>
-                {job.trace?.map((t) => (
-                  <details key={t.tool}>
+                {job.trace?.map((t, i) => (
+                  <details key={i}>
                     <summary>
-                      {t.tool} · {t.duration_ms} ms
+                      {t.tool} · {t.duration_ms} ms{t.selected_by && ' · chosen by model'}
+                      {t.error && ' · ' + t.error}
                     </summary>
                     <pre>{JSON.stringify(t, null, 2)}</pre>
                   </details>

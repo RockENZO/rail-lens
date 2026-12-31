@@ -64,3 +64,20 @@ On the Apple M4 Pro, 43 Python tests including PostgreSQL integration, five Node
 See [protocol](benchmark-methodology.md) and [performance](performance-v3.md). The 13 synthetic cases repeated 1,000 times scored accuracy and FAIL precision, recall and F1 of 1.0, with zero observed false positives or false negatives. The first fault opened on frame 4 and recovered on 8. The next opened on 9 and recovered on 13. This is a development regression. The automatic investigation returned U9, the expected DEMO-A page 1 reference and one retrieval hit. Generation quality and unsupported free-form claim rate are unmeasured. Deterministic fallback and real model results are stored separately.
 
 The current TPS7A20 PDF digest beginning d742b23b was explicitly checked against SBVS338H section 5.3 on page 5, including the labeled VIN row at normalized y 0.541. Only the additional digest was added. Existing truth labels and source hashes remain intact.
+
+## Tool choice by a local model
+
+[selection.py](../evaluation/live/selection.py) asks questions through the live API with a real Ollama model and compares the first tool it calls with [labels](../evaluation/live/selection-labels.json) written before the runs. Six development questions guided the prompt and the switch to native tool calling. Twelve held-out questions were not used for changes.
+
+| Split | First call expected | Any call expected | Calls | Refused |
+|---|---:|---:|---:|---:|
+| [Held out](../evaluation/live/selection-heldout.json) | 10/12 | 11/12 | 26 | 10 |
+| [Development](../evaluation/live/selection-development.json) | 6/6 | 6/6 | 14 | 5 |
+
+The model was Qwen2.5-3B-Instruct, Q4_K_M GGUF, on four CPU cores without a GPU. A 1,000 frame/s soak shared the machine, so the recorded call times are not a latency benchmark. Every refusal was handled without affecting the numeric verdict. All were repeated calls. The held-out misses were "List the earlier incidents in this session", which reached the right tool on the second call, and "Were any samples lost or duplicated?", which never did. One board, one fault and short English questions limit what these numbers show. They do not measure diagnosis quality.
+
+Reproduce with an Ollama model installed.
+
+~~~sh
+RAIL_LENS_CHAT_MODEL=your-model uv run --locked python -m evaluation.live.selection heldout
+~~~

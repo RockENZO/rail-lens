@@ -62,7 +62,9 @@ def human(s, events):
     yield "<h2>Timeline in UTC</h2><p>Potential impacts and hypotheses require independent confirmation.</p>"
     for e in events:
         d = e["data"]
-        title = d.get("status") or d.get("action") or d.get("reason") or d.get("question", "")
+        title = (
+            d.get("status") or d.get("action") or d.get("reason") or d.get("question") or d.get("tool", "")
+        )
         if e["kind"] == "samples":
             rows = d["rows"]
             title = f"#{rows[0]['seq']}–{rows[-1]['seq']} · " + " / ".join(
