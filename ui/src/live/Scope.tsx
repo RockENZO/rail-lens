@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { axis, envelope, nearest, seek, type Channel, type Point } from './data';
+import { axis, envelope, nearest, runs, view, type Channel, type Point } from './data';
 const channels: [Channel, string, string, string][] = [
   ['mv', 'Voltage', 'mV', '#63ebc4'],
   ['ma', 'Current', 'mA', '#79baff'],
@@ -39,11 +39,16 @@ export function Scope({
   const span = seconds ? Math.min(seconds * 1000, total) : total;
   const right = (times.at(-1) ?? 0) - Math.min(offset, total - span),
     left = right - span;
-  const first = seek(times, left),
-    data = rows.slice(first, seek(times, right + 0.001)),
-    at = times.slice(first, first + data.length);
-  const last = data.at(-1);
-  const index = cursor === null ? data.length - 1 : nearest(at, left + cursor * span);
+  const { from, to, first, end } = view(times, left, right);
+  const data = rows.slice(from, to),
+    at = times.slice(from, to);
+  // Choose among visible samples. Between two distant samples, fall back to the nearer one outside.
+  const inside = end > first,
+    start = inside ? first - from : 0,
+    stop = inside ? end - from : data.length;
+  const choose = (time: number) => start + nearest(at.slice(start, stop), time);
+  const last = data[stop - 1];
+  const index = cursor === null ? stop - 1 : choose(left + cursor * span);
   const point = data[index];
   useEffect(() => {
     const el = canvas.current!;
@@ -56,13 +61,17 @@ export function Scope({
       el.height = h * scale;
       ctx.scale(scale, scale);
       const x = (i: number) => 12 + (span ? ((w - 85) * (at[i] - left)) / span : w - 85);
-      const lost: number[] = [];
-      data.forEach((p, i) => lost.push(i ? lost[i - 1] + (p.seq > data[i - 1].seq + 1 ? 1 : 0) : 0));
       ctx.font = '12px ui-monospace,monospace';
       channels.forEach(([key, title, unit, color], channel) => {
         const top = (channel * (h - 22)) / 3,
           base = top + (h - 22) / 3 - 13;
-        const points = envelope(data, key, Math.max(10, w - 85), at);
+        const points = inside
+          ? envelope(data.slice(start, stop), key, Math.max(10, w - 85), at.slice(start, stop)).map(
+              (i) => i + start,
+            )
+          : [];
+        if (start > 0 || (!inside && data.length)) points.unshift(0);
+        if (stop < data.length || (!inside && data.length > 1)) points.push(data.length - 1);
         let low = Infinity,
           high = -Infinity;
         for (const i of points) {
@@ -121,24 +130,22 @@ export function Scope({
         }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.6;
+        ctx.save();
         ctx.beginPath();
-        let pen = -1;
+        ctx.rect(10, top, w - 81, base - top + 2);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.fillStyle = color;
         const sparse = points.length < (w - 85) / 8;
-        for (const i of points) {
-          const p = data[i],
-            v = p[key];
-          if (v == null || p.quality !== 'valid') {
-            pen = -1;
-            continue;
-          }
-          // Never draw through missing sequence numbers.
-          if (pen >= 0 && lost[i] === lost[pen]) ctx.lineTo(x(i), y(v));
-          else ctx.moveTo(x(i), y(v));
-          pen = i;
-          if (sparse) {
-            ctx.fillStyle = color;
-            ctx.fillRect(x(i) - 2, y(v) - 2, 4, 4);
-          }
+        for (const run of runs(data, key, points)) {
+          run.forEach((i, n) => {
+            const px = x(i),
+              py = y(data[i][key]!);
+            if (n) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+            // A sample without a neighbour has no line, so it always needs a mark.
+            if (sparse || run.length === 1) ctx.fillRect(px - 2, py - 2, 4, 4);
+          });
         }
         ctx.stroke();
         ctx.lineWidth = 1;
@@ -148,10 +155,11 @@ export function Scope({
             if ((selected < 0 ? data[i].status : data[i].checks?.[selected]?.[0]) === 'FAIL')
               ctx.fillRect(x(i), base - 3, 2, 4);
         }
+        ctx.restore();
       });
       ctx.strokeStyle = '#dbe9fc99';
       ctx.beginPath();
-      if (point) {
+      if (point && at[index] >= left && at[index] <= right) {
         ctx.moveTo(x(index), 30);
         ctx.lineTo(x(index), h - 30);
       }
@@ -202,7 +210,7 @@ export function Scope({
                   (e.currentTarget.clientWidth - 85),
               ),
             );
-            pick(data[nearest(at, left + spot * span)]);
+            pick(data[choose(left + spot * span)]);
           }
         }}
         onPointerUp={() => (drag.current = [])}

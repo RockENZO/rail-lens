@@ -65,7 +65,7 @@ Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten l
 ## Time axis · 2027-01-01
 
 - [x] The chart positions samples, cursor, panning and downsampling bins by source time. Missing sequences break the line.
-- [x] 13 Node tests, the UI build and the live Chromium flow passed. P95 age of the newest drawn sample was 88 ms in one 12-second run at 1,000 frames/s on a four-core Linux container.
+- [x] 16 Node tests, the UI build and the live Chromium flow passed. P95 age of the newest drawn sample was 88 ms in one 12-second run at 1,000 frames/s on a four-core Linux container.
 
 ## Backlog in order
 

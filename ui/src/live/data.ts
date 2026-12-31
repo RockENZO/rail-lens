@@ -116,3 +116,26 @@ export function envelope(rows: Point[], key: Channel, width: number, at?: number
   }
   return points;
 }
+/** Split drawn indices into connected runs. Invalid readings and missing sequence numbers end a run. */
+export function runs(rows: Point[], key: Channel, points: number[]) {
+  const lost: number[] = [];
+  rows.forEach((p, i) => lost.push(i ? lost[i - 1] + (p.seq > rows[i - 1].seq + 1 ? 1 : 0) : 0));
+  const out: number[][] = [];
+  let previous = -1;
+  for (const i of points) {
+    if (rows[i][key] == null || rows[i].quality !== 'valid') {
+      previous = -1;
+      continue;
+    }
+    if (previous >= 0 && lost[i] === lost[previous]) out[out.length - 1].push(i);
+    else out.push([i]);
+    previous = i;
+  }
+  return out;
+}
+/** Samples inside the view, plus one on each side so lines crossing an edge can be drawn. */
+export function view(at: number[], left: number, right: number) {
+  const first = seek(at, left),
+    end = seek(at, right + 0.001);
+  return { from: Math.max(0, first - 1), to: Math.min(at.length, end + 1), first, end };
+}
