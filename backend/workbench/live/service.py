@@ -13,7 +13,7 @@ from typing import Literal
 from ...schemas import Model
 from .contracts import Config,Event,Frame,Scenario,now
 from .journal import Journal
-from .agent import Question,LocalModel,schedule
+from .agent import Question,LocalModel,schedule,Decision,decide,lookup,terminate
 from .rules import compile_rules,Processor
 from .sources import Simulator,normalize,parse
 
@@ -152,6 +152,9 @@ class Hub:
             if sid not in self.sessions:
                 session=Session(self,Config.model_validate(row['config']),row['rules'],sid,row['state'])
                 self.sessions[sid]=session
+                if session.state.get('active'):
+                    async with session.lock:
+                        await terminate(session,'interrupted')
                 if session.state['status']=='running':
                     async with session.lock:
                         await session.save([('gap',{'reason':'server restarted, resume explicitly'})],status='paused')
@@ -177,6 +180,7 @@ class Hub:
         self.closing=True
         for s in list(self.sessions.values()):
             async with s.lock:
+                await terminate(s,'interrupted')
                 if s.state['status']=='running':
                     await s.save([('control',dict(action='shutdown'))],status='paused')
             if s.task:
@@ -214,8 +218,15 @@ def mount(app,store,board):
     async def ask(sid:UUID,body:Question):
         s=await hub.get(sid)
         async with s.lock:
-            await schedule(s,body.question)
+            incident=await lookup(s,body.incident_id) if body.incident_id else None
+            await schedule(s,body.question,incident)
             return s.state['active']
+
+    @app.post(path+'/decision')
+    async def decision(sid:UUID,body:Decision):
+        s=await hub.get(sid)
+        async with s.lock:
+            return await decide(s,body)
 
     @app.post(path+'/{action}')
     async def control(sid:UUID,action:Literal['start','stop','pause','resume','scenario','reset','replay'],body:Control=Control()):

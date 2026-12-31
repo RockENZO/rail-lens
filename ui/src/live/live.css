@@ -18,3 +18,8 @@
 .live summary{cursor:pointer;color:#86cfff}
 @media(max-width:1100px){.live{grid-template-columns:200px minmax(0,1fr)}.live aside:last-of-type{grid-column:1/-1}}
 @media(max-width:720px){.live{display:block}.live aside{max-height:none}.live>*{padding:9px}}
+.live .finding{border-left:2px solid #66d7b6;padding-left:10px;line-height:1.65}
+.live .finding button{color:#92ccff;text-align:left}
+.live pre{background:#09121b;white-space:pre-wrap}
+.live aside>*{flex-shrink:0}
+.live textarea{resize:vertical}

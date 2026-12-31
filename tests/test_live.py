@@ -115,3 +115,53 @@ def test_agent_tools():
     assert plan('compare previous successful session')[-1].name=='compare_sessions'
     assert graph([dict(source='A',target='B'),dict(source='B',target='A')],'A')['downstream']==['B']
     assert compare([])['rise_before_drop'] is None
+
+import asyncio
+from threading import Event as ThreadEvent
+from backend.workbench.live.agent import Guidance
+
+class Slow:
+    name='test double'
+    def __init__(self):
+        self.started=ThreadEvent()
+        self.cancelled=ThreadEvent()
+    async def advise(self,context):
+        self.started.set()
+        try:await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            # Simulate a provider returning despite cancellation.
+            return Guidance(check='ambient')
+
+def test_human_priority(dsn):
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        hub=c.app.state.live
+        hub.model=Slow()
+        url=create(c,setup_board(c),source='manual',mode='ollama')
+        c.post(url+'/start')
+        def send(i,v):
+            rows=[dict(seq=k,timestamp=now().isoformat(),voltage=v,temperature=25) for k in (i,i+1)]
+            c.post(url+'/measurements',json=rows).raise_for_status()
+        def decide(action,**args):
+            return c.post(url+'/decision',json=dict(action=action,**args)).raise_for_status()
+        send(1,1.8)
+        assert hub.model.started.wait(4)
+        original=wait_for(c,url,'running')
+        iid=original['incident_id']
+        decide('acknowledge',incident_id=iid)
+        send(3,2)
+        assert hub.model.cancelled.wait(2)
+        assert wait_for(c,url,'running')['version']==2
+        decide('resolve',incident_id=iid)
+        c.post(url+'/ask',json={'question':'What changed?'}).raise_for_status()
+        send(5,1.7)
+        assert wait_for(c,url,'running')['version']==3
+        assert c.post(url+'/decision',json=dict(action='cancel',version=1)).status_code==409
+        decide('cancel',version=3)
+        decide('auto_off')
+        send(7,2)
+        assert c.get(url).json()['state']['seq']==8
+        assert wait_for(c,url,'cancelled')['version']==3
+        events=c.get(url+'/measurements?only=investigation').json()
+        assert not any(e['data']['status']=='completed' for e in events)
+        decide('auto_on')

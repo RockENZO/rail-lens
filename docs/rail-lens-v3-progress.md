@@ -19,3 +19,7 @@ Four phase tests passed. In-process millivolt checks snapshot reviewed specifica
 ## Phase 4
 
 Six live tests pass including automatic investigation, model fallback, graph and time-window calls. Snapshots include the exact committed cursor and approved sources. Next exercise human priority and stale responses.
+
+## Phase 5
+
+Seven phase tests passed including late provider completion and recovery races. Chrome exposed lost rapid control changes. Serialized UI actions and verified acquisition, incident review, human questions, recovery and replay. Next trace selected evidence.

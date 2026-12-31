@@ -226,3 +226,59 @@ async def schedule(s,question,incident=None,automatic=False):
     items.append(('investigation',dict(**job,status='running')))
     await s.save(items,active=job,version=job['version'])
     s.analysis=asyncio.create_task(investigate(s,job))
+
+class Decision(Model):
+    action:Literal['acknowledge','resolve','suspect','cancel','auto_on','auto_off']
+    incident_id:str|None=Field(default=None,pattern='^[a-f0-9-]{36}$')
+    version:int|None=Field(default=None,gt=0)
+    note:str=Field(default='',max_length=500)
+
+async def terminate(s,status):
+    job=s.state.get('active')
+    if not job:return
+    if s.analysis:s.analysis.cancel()
+    await s.save([('investigation',dict(**job,status=status))],active=None)
+
+async def lookup(s,incident_id):
+    from fastapi import HTTPException
+    for channel in s.state.get('channels',{}).values():
+        active=channel.get('active')
+        if active and active['id']==incident_id:return active
+    def query():
+        with s.hub.store.connect() as db:
+            return db.execute("""SELECT body->'data' AS data FROM live_events
+                WHERE session_id=%s AND kind IN ('incident','review')
+                AND body->'data'->>'id'=%s ORDER BY cursor DESC LIMIT 1""",(s.id,incident_id)).fetchone()
+    found=await asyncio.to_thread(query)
+    if not found:raise HTTPException(404,'Unknown session incident')
+    return found['data']
+
+async def decide(s,body):
+    from copy import deepcopy
+    from fastapi import HTTPException
+    action=body.action
+    if action=='cancel':
+        job=s.state.get('active')
+        if not job or job['version']!=body.version:
+            raise HTTPException(409,'This investigation is no longer current.')
+        await terminate(s,'cancelled')
+    elif action in ('auto_on','auto_off'):
+        if action=='auto_off' and (s.state.get('active') or {}).get('automatic'):
+            await terminate(s,'cancelled')
+        await s.save([('control',{'action':action})],automatic=action=='auto_on')
+    else:
+        incident=await lookup(s,body.incident_id)
+        status=incident['status']
+        if action=='acknowledge' and status=='OPEN':
+            status='ACKNOWLEDGED'
+        elif action=='resolve' and status=='RECOVERED':
+            status='RESOLVED'
+        elif action!='suspect':
+            raise HTTPException(409,'Acknowledge an open incident or resolve a recovered one.')
+        reviewed=dict(incident,status=status,action=action,note=body.note)
+        channels=deepcopy(s.state.get('channels',{}))
+        for ch in channels.values():
+            if (ch.get('active') or {}).get('id')==incident['id']:
+                ch['active']=reviewed
+        await s.save([('review',reviewed)],channels=channels)
+    return s.public()

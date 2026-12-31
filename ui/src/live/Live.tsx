@@ -1,3 +1,4 @@
+import {Investigation} from './Investigation'
 import {useEffect,useRef,useState} from 'react'
 import {api,message,post,type ListRow,type Mode,type DocumentRow,type Citation} from '../api'
 import {demo} from '../visual'
@@ -53,7 +54,7 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  const [points,render]=useState<Point[]>([]),[events,timeline]=useState<Entry[]>([]),[frozen,freeze]=useState<Point[]>()
  const [selected,pick]=useState<Point>(),[component,highlight]=useState(''),[fps,frequency]=useState(15)
  const [replay,play]=useState<{after:number,until:number,speed:number}>(),[speed,multiply]=useState(2)
- const pending=useRef(false)
+ const pending=useRef(Promise.resolve())
  const refresh=()=>api<Session>(base).then(set)
  useEffect(()=>{refresh().catch(e=>fail(message(e)))},[])
  useEffect(()=>{
@@ -70,6 +71,10 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  try{
  if(!after&&!replay){
  const history=await api<Entry[]>(base+'/measurements?latest=true&limit=50')
+ if(history.length&&history[0].cursor>1){
+ const earlier=await api<Entry[]>(base+'/measurements?latest=true&only=incident,review,investigation,instruction,gap&until='+(history[0].cursor-1))
+ earlier.forEach(e=>log.push(e))
+ }
  history.forEach(receive)
  }
  if(closed)return
@@ -84,15 +89,15 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  const paint=window.setInterval(()=>{if(dirty){render(buffer.list());timeline(log.list().reverse());dirty=false}},1000/fps)
  return()=>{closed=true;clearTimeout(timer);clearInterval(paint);socket?.close()}
  },[replay,fps])
- async function act(action:string,args:object={}){
- if(pending.current)return
- pending.current=true;fail('')
+ function act(action:string,args:object={}){ pending.current=pending.current.then(async()=>{
+  fail('')
  try{
  if(action==='replay')play(await post(base+'/replay',{speed,...args}))
  else if(action==='reset')change((await post<Session>(base+'/reset',{})).id)
  else if(action==='measurements'){await post(base+'/measurements',args);await refresh()}
+ else if(action==='ask'){await post(base+'/ask',args);await refresh()}
  else set(await post<Session>(base+'/'+action,args))
- }catch(e){fail(message(e))}finally{pending.current=false}
+ }catch(e){fail(message(e))}})
  }
  if(!session)return <p role="status">{error||'Opening session…'}</p>
  const {state,config,rules}=session
@@ -119,9 +124,16 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  </section>
  <aside><h2>Reviewed supply · {rules.board_revision}</h2>
  {rules.edges.map(e=><button key={JSON.stringify(e)} aria-pressed={component===e.target||component===e.source} onClick={()=>highlight(e.target)}>{e.source} → {e.target} · {e.pin}</button>)}
- <small>{config.rate} frames/s · {config.mode}</small>
+ <small>{config.rate} frames/s · {config.mode==='offline'?'Deterministic mode':'Local Ollama requested'}</small>
+ <Investigation session={session} events={events} act={act} open={open} replay={!!replay} inspect={async issue=>{
+ try{
+ const window=await api<Entry[]>(base+'/measurements?after='+Math.max(0,issue.cursor-5)+'&limit=12')
+ const data=window.flatMap(e=>e.data.rows?.map(p=>({...p,cursor:e.cursor}))||[])
+ freeze(data);pick(data.find(p=>p.seq===issue.first));highlight(issue.component)
+ }catch(e){fail(message(e))}
+ }}/>
  </aside>
  <footer><h3>Event timeline · {link} · {points.length} buffered</h3>
- {events.map(e=><div key={e.cursor}>#{e.cursor}　{e.received.slice(11,23)}　{e.kind}　{e.data.action||e.data.status||e.data.reason||JSON.stringify(e.data)}</div>)}</footer>
+ {events.map(e=><div key={e.cursor}>#{e.cursor}　{e.received.slice(11,23)}　{e.kind}　{e.data.status||e.data.action||e.data.reason||JSON.stringify(e.data)}</div>)}</footer>
  </>
 }
