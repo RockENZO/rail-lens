@@ -31,3 +31,7 @@ Reviewed terminal and region mapping with interactive live network and page navi
 ## Phase 7
 
 Opt-in passive serial, fixed VISA queries and mock feed verified via test doubles. Nine live tests passed after correcting the HTTP client import to httpx2. Physical devices untested. Next benchmark.
+
+## Phase 8
+
+Versioned load and local model results recorded. Rechecked changed TPS7A20 revision and VIN coordinates, then reproduced 4/4 specifications and 2/2 Recall@6. Soak in progress. Next add export.

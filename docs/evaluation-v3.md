@@ -58,3 +58,9 @@ Set RAIL_SCREENSHOTS=1 for browser captures. PLAYWRIGHT_CHROMIUM_EXECUTABLE can 
 ## Mac acceptance record
 
 On the Apple M4 Pro, 43 Python tests including PostgreSQL integration, five Node tests and two Chromium workflows passed locally. The original flow exercised restart and XML review. The visual flow exercised all three sample outcomes, the export, evidence navigation, zoom and mobile alignment, manual box editing and downstream highlighting. In a separate live browser check, a VLX query for “voltage regulator” on sensor.png selected one of three fixture proposals. The spatial resolver offered U7 for review. This was a proposal-assisted smoke test. It is excluded from the independent detection score.
+
+## Live sessions
+
+See [protocol](benchmark-methodology.md) and [performance](performance-v3.md). The 13 synthetic cases repeated 1,000 times scored accuracy and FAIL precision, recall and F1 of 1.0, with zero observed false positives or false negatives. The first fault opened on frame 4 and recovered on 8. The next opened on 9 and recovered on 13. This is a development regression. The automatic investigation returned U9, the expected DEMO-A page 1 reference and one retrieval hit. Generation quality and unsupported free-form claim rate are unmeasured. Deterministic fallback and real model results are stored separately.
+
+The current TPS7A20 PDF digest beginning d742b23b was explicitly checked against SBVS338H section 5.3 on page 5, including the labeled VIN row at normalized y 0.541. Only the additional digest was added. Existing truth labels and source hashes remain intact.

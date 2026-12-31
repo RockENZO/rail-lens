@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "system": "macOS-27.4-arm64-arm-64bit-Mach-O",
+  "python": "3.13.12",
+  "hashes": {
+    "demo/sensor.xml": "5b4020c4749be068407967dee356668f6d8708e137ea69da144b8e95c4d63f7f",
+    "demo/reference.png": "7dbf2364947b1cbb50fca0372b1669aff6d480cbc1f781438491407b072747db"
+  },
+  "loads": [
+    {
+      "target_fps": 1000,
+      "batch": 100,
+      "batches": 200,
+      "received": 20000,
+      "seconds": 20.0025,
+      "frames_per_second": 999.87,
+      "gaps": 0,
+      "duplicates": 0,
+      "post_to_ws_ms": {
+        "p50": 16.783,
+        "p95": 21.3204,
+        "p99": 22.846
+      }
+    },
+    {
+      "target_fps": 10000,
+      "batch": 1000,
+      "batches": 50,
+      "received": 50000,
+      "seconds": 5.0068,
+      "frames_per_second": 9986.39,
+      "gaps": 0,
+      "duplicates": 0,
+      "post_to_ws_ms": {
+        "p50": 33.1923,
+        "p95": 42.2157,
+        "p99": 88.1018
+      }
+    }
+  ],
+  "checks": {
+    "rule_ms": {
+      "p50": 0.0024,
+      "p95": 0.0061,
+      "p99": 0.0098
+    },
+    "samples": 13000,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "fpr": 0.0,
+    "fnr": 0.0,
+    "first_cycle_transitions": [
+      [
+        "OPEN",
+        4
+      ],
+      [
+        "RECOVERED",
+        8
+      ],
+      [
+        "OPEN",
+        9
+      ],
+      [
+        "RECOVERED",
+        13
+      ]
+    ],
+    "tools": [
+      "measurement_history",
+      "inspect_power_network",
+      "retrieve_datasheet",
+      "incident_history",
+      "compare_windows"
+    ],
+    "provider": "deterministic evidence summary",
+    "guidance": null,
+    "u9": true,
+    "citation": true,
+    "hits": 1
+  },
+  "maxrss": 194936832
+}
