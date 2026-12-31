@@ -1,6 +1,9 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from threading import Event as ThreadEvent
+from threading import Lock
 from time import monotonic, sleep
 from uuid import uuid4
 
@@ -11,7 +14,8 @@ from test_workbench import dsn as dsn  # noqa: PLC0414 -- shared pytest fixture
 from test_workbench import intake, review
 
 from backend.workbench.api import create_workbench
-from backend.workbench.live.agent import Guidance, Tool, compare, graph, plan
+from backend.workbench.live import agent
+from backend.workbench.live.agent import Guidance, Slots, Tool, compare, graph, plan
 from backend.workbench.live.contracts import Config, Event, Frame, now
 from backend.workbench.live.rules import Processor, verify
 from backend.workbench.live.sources import Simulator, normalize, parse
@@ -97,6 +101,10 @@ def test_lifecycle(dsn):
         assert len(c.get(url + "/measurements").json()) == end
 
 
+def at(seconds):
+    return (datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=seconds)).isoformat()
+
+
 def test_rules_and_debounce():
     rule = {"ref": "U9", "pin": "V+", "rows": [{"limits": [1900, 5500], "ambient": [-55, 150]}]}
     cfg = Config(board_id="board", rail="VDD")
@@ -107,7 +115,7 @@ def test_rules_and_debounce():
     ):
         assert verify(rule, {"mv": v, "c": t, "quality": "valid"})[0] == status
     for seq, v in enumerate([2000, 1899, 1898, 1899, 1901, 1916, 2000], 1):
-        p = {"seq": seq, "time": str(seq), "mv": v, "c": 25, "quality": "valid"}
+        p = {"seq": seq, "time": at(seq), "mv": v, "c": 25, "quality": "valid"}
         events.extend(proc.process(p, seq))
         if seq == 2:
             assert p["status"] == "FAIL" and not events
@@ -309,7 +317,7 @@ def test_concurrent_channels_and_missing_quality():
     for i, q in enumerate(
         ["valid", "valid", "disconnected", "invalid", "out_of_order", "delayed", "valid", "valid"], 1
     ):
-        p = {"seq": i, "time": str(i), "mv": 1800 if i < 3 else 2000, "c": 25, "quality": q}
+        p = {"seq": i, "time": at(i), "mv": 1800 if i < 3 else 2000, "c": 25, "quality": q}
         events.extend(processor.process(p, i))
         if q != "valid":
             assert p["status"] == "UNKNOWN"
@@ -446,3 +454,162 @@ def test_identical_conditions_conflict():
     }
     packets, issues = supply_index(Fake(), board, "VDD", "A")
     assert not packets and "Conflicting" in issues[0]["reason"]
+
+
+def test_slope_uses_source_time():
+    cfg = Config(board_id="board", rail="VDD", source="manual")
+    first = Processor(cfg, {"checks": []}, {})
+    p = {"seq": 1, "time": at(0), "mv": 2000, "c": 25, "quality": "valid"}
+    first.process(p, 1)
+    assert "slope_mv_s" not in p
+    # A restored processor continues from the persisted source time.
+    restored = Processor(cfg, {"checks": []}, {**first.snapshot(), "latest_time": at(0)})
+    results = []
+    for seq, seconds, mv in [(2, 60, 1900), (3, 60, 1950), (4, 60.05, 2000)]:
+        p = {"seq": seq, "time": at(seconds), "mv": mv, "c": 25, "quality": "valid"}
+        restored.process(p, seq)
+        results.append((p.get("slope_mv_s"), "fast change" in p["flags"]))
+    # 100 mV in a minute is slow, equal timestamps have no slope, 50 mV in 50 ms is fast.
+    assert results == [(-1.667, False), (None, False), (1000.0, True)]
+
+
+def test_simulator_keeps_sampling_grid(dsn):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        path = create(c, setup_board(c), rate=500)
+        c.post(path + "/start").raise_for_status()
+        sleep(1)
+        c.post(path + "/stop").raise_for_status()
+        rows = [
+            p
+            for e in c.get(path + "/measurements?only=samples&limit=100").json()
+            for p in e["data"]["rows"]
+        ]
+    times = [datetime.fromisoformat(p["time"]) for p in rows]
+    steps = {round((b - a).total_seconds() * 1e6) for a, b in pairwise(times)}
+    assert len(rows) > 100 and steps == {2000}
+
+
+@pytest.mark.parametrize("offset", [600, -600])
+def test_bad_timestamp_keeps_evidence(dsn, offset):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        path = create(c, setup_board(c), source="manual")
+        c.post(path + "/start").raise_for_status()
+        c.post(path + "/decision", json={"action": "auto_off"}).raise_for_status()
+        good = [
+            {"seq": i, "timestamp": now().isoformat(), "voltage": 1.8, "temperature": 25} for i in (1, 2)
+        ]
+        c.post(path + "/measurements", json=good).raise_for_status()
+        stamp = (now() + timedelta(seconds=offset)).isoformat()
+        c.post(
+            path + "/measurements", json=[{"seq": 3, "timestamp": stamp, "voltage": 2, "temperature": 25}]
+        ).raise_for_status()
+        c.post(path + "/ask", json={"question": "What changed in the last 5 seconds?"}).raise_for_status()
+        result = wait_for(c, path, "completed")
+    facts = result["observed_facts"]
+    assert (facts["count"], facts["valid"], facts["fail"], facts["unknown"]) == (3, 2, 2, 1)
+    assert result["measurement_window"]["clock"] == "source"
+    assert result["measurement_window"]["end"] == datetime.fromisoformat(good[1]["timestamp"]).isoformat()
+
+
+def test_window_bounds():
+    class Journal:
+        def __init__(self, events):
+            self.events_ = events
+
+        def events(self, sid, after, limit, reverse, kinds, until):
+            return [e for e in reversed(self.events_) if e["cursor"] <= until][:limit]
+
+    class Fake:
+        id = "s"
+
+    def collect(source, entries, seconds):
+        s = Fake()
+        s.config = Config(board_id="b", rail="VDD", source=source, csv="x" if source == "csv" else None)
+        s.hub = Fake()
+        s.hub.db = Journal(
+            [
+                {
+                    "cursor": i,
+                    "received": at(received),
+                    "data": {"rows": [{"seq": i, "time": at(stamp), "quality": q}]},
+                }
+                for i, (received, stamp, q) in enumerate(entries, 1)
+            ]
+        )
+        rows, receipt, truncated = agent.history(s, len(entries), seconds, lambda: None)
+        assert not truncated
+        return [r["seq"] for r in rows], agent.interval(rows, receipt)["clock"]
+
+    # A long disconnection must not stretch a live window. Fast CSV replay uses recorded time.
+    assert collect("manual", [(0, 0, "valid"), (50, 50, "disconnected"), (60, 60, "disconnected")], 30) == (
+        [2, 3],
+        "receipt",
+    )
+    assert collect("csv", [(0, 0, "valid"), (1, 100, "valid"), (2, 110, "valid")], 30) == ([2, 3], "source")
+
+
+def test_cancelled_context_keeps_its_slot(dsn, monkeypatch):
+    release = ThreadEvent()
+    lock = Lock()
+    seen = {"now": 0, "peak": 0, "total": 0}
+    original = agent.history
+
+    def slow(*args):
+        with lock:
+            seen["now"] += 1
+            seen["total"] += 1
+            seen["peak"] = max(seen["peak"], seen["now"])
+        release.wait(10)
+        try:
+            return original(*args)
+        finally:
+            with lock:
+                seen["now"] -= 1
+
+    monkeypatch.setattr(agent, "history", slow)
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        path = create(c, setup_board(c), source="manual")
+        c.post(path + "/start").raise_for_status()
+        for i in range(8):
+            c.post(path + "/ask", json={"question": f"Why {i}?"}).raise_for_status()
+            sleep(0.03)
+        assert seen["peak"] == seen["total"] == 2
+        # Acquisition commits while cancelled workers are still blocked.
+        c.post(
+            path + "/measurements",
+            json=[{"seq": 1, "timestamp": now().isoformat(), "voltage": 2, "temperature": 25}],
+        ).raise_for_status()
+        release.set()
+        assert wait_for(c, path, "completed")["question"] == "Why 7?"
+        assert seen["peak"] == 2 and seen["total"] == 3
+        assert c.app.state.live.slots.free == 2
+
+
+def test_slots_prefer_people_and_survive_cancellation():
+    async def scenario():
+        slots = Slots(1)
+        await slots.acquire(True)
+        order = []
+
+        async def wait(name, automatic):
+            await slots.acquire(automatic)
+            order.append(name)
+            slots.release()
+
+        tasks = [asyncio.create_task(wait(n, a)) for n, a in [("auto", True), ("person", False)]]
+        lost = asyncio.create_task(wait("lost", False))
+        await asyncio.sleep(0)
+        lost.cancel()
+        slots.release()
+        # The slot is already granted when this waiter is cancelled.
+        tasks[1].cancel()
+        await asyncio.gather(*tasks, lost, return_exceptions=True)
+        assert order == ["auto"] and slots.free == 1
+        await slots.acquire(True)
+        tasks = [asyncio.create_task(wait(n, a)) for n, a in [("auto", True), ("person", False)]]
+        await asyncio.sleep(0)
+        slots.release()
+        await asyncio.gather(*tasks)
+        assert order == ["auto", "person", "auto"] and slots.free == 1
+
+    asyncio.run(scenario())

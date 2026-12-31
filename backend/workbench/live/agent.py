@@ -5,7 +5,11 @@ import json
 import os
 import re
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from datetime import datetime
+from heapq import heappop, heappush
+from itertools import count
+from threading import Event as Stop
 from time import perf_counter
 from typing import Literal, Protocol
 
@@ -78,6 +82,37 @@ class LocalModel:
                         raise
                     await asyncio.sleep(0.2)
         raise ValueError("Model unavailable")
+
+
+class Slots:
+    """Bound investigations across sessions. A waiting engineer goes ahead of automatic work."""
+
+    def __init__(self, size):
+        self.free = size
+        self.waiting = []
+        self.order = count()
+
+    async def acquire(self, automatic):
+        if self.free:
+            self.free -= 1
+            return
+        turn = asyncio.get_running_loop().create_future()
+        heappush(self.waiting, (automatic, next(self.order), turn))
+        try:
+            await turn
+        except asyncio.CancelledError:
+            # A slot handed over in the same loop step as the cancellation must move on.
+            if turn.done() and not turn.cancelled():
+                self.release()
+            raise
+
+    def release(self):
+        while self.waiting:
+            turn = heappop(self.waiting)[2]
+            if not turn.done():
+                turn.set_result(None)
+                return
+        self.free += 1
 
 
 CHECKS = {
@@ -206,7 +241,55 @@ def explain(job, outputs, rail):
     return answers
 
 
-def context(s, job):
+def history(s, through, seconds, halt):
+    """Page backwards from a committed cursor, bounding both time and resident measurements.
+
+    Live windows follow receipt time because a faulty source clock must not move the window. Valid
+    timestamps are checked on arrival and never go backwards, so they also bound rows within a batch
+    and are the only clock for recorded CSV. Other timestamps never select or exclude evidence.
+    """
+    rows = []
+    newest = first = last = None
+    pointer = through
+    while pointer:
+        halt()
+        page = s.hub.db.events(s.id, 0, 20, True, ["samples"], pointer)
+        if not page:
+            break
+        for e in page:
+            pointer = e["cursor"] - 1
+            received = datetime.fromisoformat(e["received"])
+            last = last or received
+            if s.config.source != "csv" and (last - received).total_seconds() > seconds:
+                return rows[::-1], (first, last), False
+            for p in reversed(e["data"]["rows"]):
+                if p["quality"] == "valid":
+                    stamp = datetime.fromisoformat(p["time"])
+                    newest = newest or stamp
+                    if (newest - stamp).total_seconds() > seconds:
+                        return rows[::-1], (first, last), False
+                if len(rows) >= 20000:
+                    return rows[::-1], (first, last), True
+                rows.append(p)
+                first = received
+    return rows[::-1], (first, last), False
+
+
+def interval(rows, receipt):
+    """Prefer trusted source times. Fall back to receipt time when no frame in the window has one."""
+    good = [p["time"] for p in rows if p["quality"] == "valid"]
+    if good:
+        return {"start": good[0], "end": good[-1], "clock": "source"}
+    if rows:
+        return {"start": receipt[0].isoformat(), "end": receipt[1].isoformat(), "clock": "receipt"}
+    return {"start": None, "end": None, "clock": None}
+
+
+def context(s, job, stop):
+    def halt():
+        if stop.is_set():
+            raise InterruptedError("Investigation no longer needed")
+
     db = s.hub.db
     cfg = s.config
     through = job["through"]
@@ -214,34 +297,14 @@ def context(s, job):
     trace = []
     outputs = {}
     rows = []
+    receipt = None, None
     truncated = False
     for call in calls:
+        halt()
         start = perf_counter()
         name = call.name
         if name == "measurement_history":
-            end = None
-            # Page backwards, limiting both time and resident measurements.
-            pointer = through
-            while pointer and len(rows) < 20000:
-                page = db.events(s.id, 0, 20, True, ["samples"], pointer)
-                if not page:
-                    break
-                for e in page:
-                    pointer = e["cursor"] - 1
-                    for p in reversed(e["data"]["rows"]):
-                        stamp = datetime.fromisoformat(p["time"])
-                        if end is None:
-                            end = stamp
-                        if (end - stamp).total_seconds() > call.seconds:
-                            pointer = 0
-                            break
-                        rows.append(p)
-                        if len(rows) >= 20000:
-                            truncated = True
-                            break
-                    if not pointer or truncated:
-                        break
-            rows.reverse()
+            rows, receipt, truncated = history(s, through, call.seconds, halt)
             result = summarize(rows)
         elif name == "inspect_power_network":
             result = graph(s.rules["edges"], cfg.rail)
@@ -255,6 +318,7 @@ def context(s, job):
                     if key in seen or len(seen) >= 4 or not check["part"]:
                         continue
                     seen.add(key)
+                    halt()
                     search = s.hub.store.search(
                         check["part"], cfg.mode, src["revision"], src["id"], size=2, timeout=2
                     )
@@ -339,8 +403,7 @@ def context(s, job):
         "missing_information": missing,
         "measurement_window": {
             "through": through,
-            "start": rows[0]["time"] if rows else None,
-            "end": rows[-1]["time"] if rows else None,
+            **interval(rows, receipt),
         },
         "comparisons": {k: v for k, v in outputs.items() if k.startswith("compare")},
         "prior_incidents": len(
@@ -349,10 +412,33 @@ def context(s, job):
     }
 
 
+@asynccontextmanager
+async def collected(s, job):
+    """Hold one slot from admission until the model finishes and the context thread has really exited.
+
+    Cancelling a task does not stop its thread. Releasing early would let rapid redirects pile up
+    workers in the executor that also commits measurements.
+    """
+    slots = s.hub.slots
+    await slots.acquire(job["automatic"])
+    stop = Stop()
+    worker = asyncio.ensure_future(asyncio.to_thread(context, s, job, stop))
+
+    def finish(done):
+        if not done.cancelled():
+            done.exception()
+        slots.release()
+
+    try:
+        yield await asyncio.wait_for(asyncio.shield(worker), 15)
+    finally:
+        stop.set()
+        worker.add_done_callback(finish)
+
+
 async def investigate(s, job):
     try:
-        async with s.hub.slots:
-            data = await asyncio.wait_for(asyncio.to_thread(context, s, job), 15)
+        async with collected(s, job) as data:
             provider = "deterministic evidence summary"
             check = "pin" if data["observed_facts"]["fail"] else "repeat"
             if s.config.mode == "ollama":
