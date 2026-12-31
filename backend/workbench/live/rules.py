@@ -2,6 +2,7 @@
 
 from collections import deque
 from copy import deepcopy
+from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -121,6 +122,8 @@ class Processor:
         self.channels = deepcopy(state.get("channels", {}))
         self.window = deque(state.get("window", []), maxlen=64)
         self.total = sum(v for _, v in self.window)
+        # The journal stores the source time of the newest valid frame, which is also window[-1].
+        self.sampled = datetime.fromisoformat(state["latest_time"]) if state.get("latest_time") else None
         self.minimum = deque()
         self.maximum = deque()
         for seq, v in self.window:
@@ -136,11 +139,14 @@ class Processor:
         flags = p["flags"] = []
         v = p["mv"]
         if p["quality"] == "valid" and v is not None:
+            sampled = datetime.fromisoformat(p["time"])
             if self.window:
-                seq, last = self.window[-1]
-                p["slope_mv_s"] = round((v - last) * self.cfg.rate / (p["seq"] - seq), 3)
-                if abs(p["slope_mv_s"]) > 500:
-                    flags.append("fast change")
+                # Sequence numbers count frames. Only source timestamps measure elapsed time.
+                elapsed = (sampled - self.sampled).total_seconds() if self.sampled else 0
+                if elapsed > 0:
+                    p["slope_mv_s"] = round((v - self.window[-1][1]) / elapsed, 3)
+                    if abs(p["slope_mv_s"]) > 500:
+                        flags.append("fast change")
                 if abs(v - self.total / len(self.window)) >= 500:
                     flags.append("spike")
             if len(self.window) == self.window.maxlen:
@@ -150,6 +156,7 @@ class Processor:
                     if q[0][0] == seq:
                         q.popleft()
             self.window.append((p["seq"], v))
+            self.sampled = sampled
             self.total += v
             self.push(p["seq"], v)
         decisions = []

@@ -2,7 +2,7 @@ import asyncio
 import csv
 import logging
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from time import monotonic
 from typing import Literal
 from uuid import UUID, uuid4
@@ -12,7 +12,16 @@ from fastapi import HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import Field
 
 from ...schemas import Model
-from .agent import Decision, LocalModel, Question, decide, lookup, schedule, terminate
+from .agent import (
+    Decision,
+    LocalModel,
+    Question,
+    Slots,
+    decide,
+    lookup,
+    schedule,
+    terminate,
+)
 from .contracts import Config, Event, Frame, Scenario, now
 from .journal import Journal
 from .rules import Processor, compile_rules
@@ -160,6 +169,7 @@ class Session:
 
     async def produce(self):
         start = monotonic()
+        wall = now()
         offset = self.state.get("processed", self.state["count"])
         try:
             while self.state["status"] == "running" and not self.hub.closing:
@@ -172,7 +182,16 @@ class Session:
                     if due <= 0:
                         continue
                     batch = min(due, 1000)
-                    frames = self.csv[n : n + batch] if self.csv else self.sim.read(n + 1, batch, now())
+                    if self.csv:
+                        frames = self.csv[n : n + batch]
+                    else:
+                        # Stamp on the sampling grid. Polling jitter would distort the measured slope.
+                        stamp = wall + timedelta(seconds=(n + batch - offset) / self.config.rate)
+                        behind = now() - stamp
+                        if abs(behind.total_seconds()) > min(1, self.config.freshness / 2):
+                            wall += behind
+                            stamp += behind
+                        frames = self.sim.read(n + 1, batch, stamp)
                     if not frames:
                         await self.save([("control", {"action": "eof"})], status="stopped")
                         break
@@ -223,7 +242,7 @@ class Hub:
         # Inactive sessions live only while a socket, request or investigation owns them.
         self.sessions = WeakValueDictionary()
         self.running = {}
-        self.slots = asyncio.Semaphore(2)
+        self.slots = Slots(2)
         self.model = LocalModel()
         self.closing = False
 
