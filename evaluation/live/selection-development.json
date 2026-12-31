@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "model": "qwen2.5-3b-q4",
+  "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "cpus": 4,
+  "split": "development",
+  "questions": 6,
+  "first_correct": 6,
+  "any_correct": 6,
+  "calls": 14,
+  "refused": 5,
+  "rows": [
+    {
+      "question": "What feeds VDD?",
+      "expected": [
+        "trace_power"
+      ],
+      "calls": [
+        [
+          "trace_power",
+          {
+            "node": "VDD",
+            "direction": "upstream"
+          },
+          null,
+          3887.132
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'node': 'VDD', 'direction': 'upstream', 'tool': 'trace_power'}"
+          },
+          "Already called with these arguments",
+          4538.996
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "What was the lowest voltage in the last 10 seconds?",
+      "expected": [
+        "measurement_statistics"
+      ],
+      "calls": [
+        [
+          "measurement_statistics",
+          {
+            "seconds": 10
+          },
+          null,
+          3396.711
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 10, 'tool': 'measurement_statistics'}"
+          },
+          "Already called with these arguments",
+          4504.872
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Did the temperature increase precede the voltage drop?",
+      "expected": [
+        "compare_windows"
+      ],
+      "calls": [
+        [
+          "compare_windows",
+          {
+            "seconds": 10
+          },
+          null,
+          3236.129
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 10, 'tool': 'compare_windows'}"
+          },
+          "Already called with these arguments",
+          5185.36
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Which datasheet requirement was violated?",
+      "expected": [
+        "component_specs",
+        "datasheet_evidence"
+      ],
+      "calls": [
+        [
+          "datasheet_evidence",
+          {
+            "query": "VDD voltage requirements",
+            "component": "U9"
+          },
+          null,
+          4995.484
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'component': 'U9', 'query': 'VDD voltage requirements', 'tool': 'datasheet_evidence'}"
+          },
+          "Already called with these arguments",
+          5548.028
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Has this anomaly happened before?",
+      "expected": [
+        "event_timeline",
+        "compare_sessions"
+      ],
+      "calls": [
+        [
+          "compare_sessions",
+          {},
+          null,
+          2735.912
+        ],
+        [
+          "datasheet_evidence",
+          {
+            "query": "anomaly history",
+            "component": "U9"
+          },
+          null,
+          7691.129
+        ],
+        [
+          "event_timeline",
+          {
+            "kind": "gap"
+          },
+          null,
+          4457.041
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Compare with the previous successful run.",
+      "expected": [
+        "compare_sessions"
+      ],
+      "calls": [
+        [
+          "compare_sessions",
+          {},
+          null,
+          6187.408
+        ],
+        [
+          "compare_windows",
+          {
+            "seconds": 30
+          },
+          null,
+          6366.509
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 30, 'tool': 'compare_windows'}"
+          },
+          "Already called with these arguments",
+          7327.997
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    }
+  ]
+}

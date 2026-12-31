@@ -89,7 +89,7 @@ class Event(Model):
     board_id: Identifier
     cursor: int = Field(gt=0)
     received: AwareDatetime = Field(default_factory=now)
-    kind: Literal["samples", "control", "incident", "instruction", "investigation", "review", "gap"]
+    kind: Literal["samples", "control", "incident", "instruction", "investigation", "tool", "review", "gap"]
     data: dict
 
     @model_validator(mode="after")
@@ -101,6 +101,7 @@ class Event(Model):
             "control": {"action"},
             "instruction": {"question"},
             "investigation": {"version", "through", "status", "question"},
+            "tool": {"version", "tool", "arguments", "error"},
             "gap": set(),
         }
         if required[self.kind].difference(self.data):

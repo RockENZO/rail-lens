@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "model": "qwen2.5-3b-q4",
+  "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "cpus": 4,
+  "split": "heldout",
+  "questions": 12,
+  "first_correct": 10,
+  "any_correct": 11,
+  "calls": 26,
+  "refused": 10,
+  "rows": [
+    {
+      "question": "Which parts lose power if VDD collapses?",
+      "expected": [
+        "trace_power"
+      ],
+      "calls": [
+        [
+          "trace_power",
+          {
+            "node": "VDD",
+            "direction": "downstream"
+          },
+          null,
+          11016.812
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'node': 'VDD', 'direction': 'downstream', 'tool': 'trace_power'}"
+          },
+          "Already called with these arguments",
+          6510.735
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Where does U9 get its supply from?",
+      "expected": [
+        "trace_power"
+      ],
+      "calls": [
+        [
+          "trace_power",
+          {
+            "node": "U9",
+            "direction": "upstream"
+          },
+          null,
+          4642.59
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'node': 'U9', 'direction': 'upstream', 'tool': 'trace_power'}"
+          },
+          "Already called with these arguments",
+          5110.347
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "How many frames failed over the past minute?",
+      "expected": [
+        "measurement_statistics"
+      ],
+      "calls": [
+        [
+          "measurement_statistics",
+          {
+            "seconds": 60
+          },
+          null,
+          3465.842
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 60, 'tool': 'measurement_statistics'}"
+          },
+          "Already called with these arguments",
+          4486.239
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "What is the voltage range during the last 5 seconds?",
+      "expected": [
+        "measurement_statistics"
+      ],
+      "calls": [
+        [
+          "measurement_statistics",
+          {
+            "seconds": 5
+          },
+          null,
+          3120.788
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 5, 'tool': 'measurement_statistics'}"
+          },
+          "Already called with these arguments",
+          3964.032
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Is the second half of the last 40 seconds worse than the first half?",
+      "expected": [
+        "compare_windows"
+      ],
+      "calls": [
+        [
+          "compare_windows",
+          {
+            "seconds": 40
+          },
+          null,
+          3586.877
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 40, 'tool': 'compare_windows'}"
+          },
+          "Already called with these arguments",
+          5687.424
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Did it get warmer before the undervoltage?",
+      "expected": [
+        "compare_windows"
+      ],
+      "calls": [
+        [
+          "compare_windows",
+          {
+            "seconds": 60
+          },
+          null,
+          3310.319
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'seconds': 60, 'tool': 'compare_windows'}"
+          },
+          "Already called with these arguments",
+          8328.839
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "What supply range is U9 allowed to see?",
+      "expected": [
+        "component_specs",
+        "datasheet_evidence"
+      ],
+      "calls": [
+        [
+          "component_specs",
+          {
+            "component": "U9"
+          },
+          null,
+          5772.378
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'component': 'U9', 'tool': 'component_specs'}"
+          },
+          "Already called with these arguments",
+          6774.086
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "Show me the datasheet passage behind the U9 limit.",
+      "expected": [
+        "datasheet_evidence",
+        "component_specs"
+      ],
+      "calls": [
+        [
+          "datasheet_evidence",
+          {
+            "query": "limit",
+            "component": "U9"
+          },
+          null,
+          7912.718
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'component': 'U9', 'query': 'limit', 'tool': 'datasheet_evidence'}"
+          },
+          "Already called with these arguments",
+          6392.499
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "List the earlier incidents in this session.",
+      "expected": [
+        "event_timeline"
+      ],
+      "calls": [
+        [
+          "compare_sessions",
+          {},
+          null,
+          2856.982
+        ],
+        [
+          "event_timeline",
+          {
+            "kind": "incident"
+          },
+          null,
+          5127.087
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'kind': 'incident', 'tool': 'event_timeline'}"
+          },
+          "Already called with these arguments",
+          3919.208
+        ]
+      ],
+      "first_correct": false,
+      "any_correct": true
+    },
+    {
+      "question": "Were any samples lost or duplicated?",
+      "expected": [
+        "event_timeline"
+      ],
+      "calls": [
+        [
+          "compare_sessions",
+          {},
+          null,
+          5792.397
+        ],
+        [
+          "finish",
+          {},
+          null,
+          5229.614
+        ]
+      ],
+      "first_correct": false,
+      "any_correct": false
+    },
+    {
+      "question": "How does this compare to the last good test?",
+      "expected": [
+        "compare_sessions"
+      ],
+      "calls": [
+        [
+          "compare_sessions",
+          {},
+          null,
+          5201.63
+        ],
+        [
+          "component_specs",
+          {
+            "component": "U9"
+          },
+          null,
+          5944.601
+        ],
+        [
+          "compare_windows",
+          {
+            "seconds": 60
+          },
+          null,
+          4428.492
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    },
+    {
+      "question": "What did engineers review or acknowledge so far?",
+      "expected": [
+        "event_timeline"
+      ],
+      "calls": [
+        [
+          "event_timeline",
+          {
+            "kind": "review"
+          },
+          null,
+          5963.132
+        ],
+        [
+          "tool_selection",
+          {
+            "requested": "{'kind': 'review', 'tool': 'event_timeline'}"
+          },
+          "Already called with these arguments",
+          3973.096
+        ]
+      ],
+      "first_correct": true,
+      "any_correct": true
+    }
+  ]
+}

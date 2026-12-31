@@ -10,6 +10,9 @@ from backend.workbench.api import app
 class Waiting:
     name = "test-only-blocked-provider"
 
+    async def select(self, brief):
+        return await self.advise(brief)
+
     async def advise(self, context):
         await asyncio.sleep(60)
         raise TimeoutError

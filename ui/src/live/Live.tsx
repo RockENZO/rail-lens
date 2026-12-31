@@ -47,6 +47,8 @@ export type Entry = {
     action?: string;
     status?: string;
     reason?: string;
+    tool?: string;
+    error?: string | null;
     missing?: number;
     duplicates?: number;
   };
@@ -644,7 +646,11 @@ function Run({
           <details key={e.cursor}>
             <summary>
               #{e.cursor}　{e.received.slice(11, 23)}　{e.kind}　
-              {e.data.status || e.data.action || e.data.reason || JSON.stringify(e.data)}
+              {e.data.status ||
+                e.data.action ||
+                e.data.reason ||
+                (e.data.tool && e.data.tool + (e.data.error ? ' · ' + e.data.error : '')) ||
+                JSON.stringify(e.data)}
             </summary>
             <pre>{JSON.stringify(e.data, null, 2)}</pre>
           </details>

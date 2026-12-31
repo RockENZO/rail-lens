@@ -1,0 +1,118 @@
+{
+  "development": [
+    {
+      "question": "What feeds VDD?",
+      "expected": [
+        "trace_power"
+      ]
+    },
+    {
+      "question": "What was the lowest voltage in the last 10 seconds?",
+      "expected": [
+        "measurement_statistics"
+      ]
+    },
+    {
+      "question": "Did the temperature increase precede the voltage drop?",
+      "expected": [
+        "compare_windows"
+      ]
+    },
+    {
+      "question": "Which datasheet requirement was violated?",
+      "expected": [
+        "component_specs",
+        "datasheet_evidence"
+      ]
+    },
+    {
+      "question": "Has this anomaly happened before?",
+      "expected": [
+        "event_timeline",
+        "compare_sessions"
+      ]
+    },
+    {
+      "question": "Compare with the previous successful run.",
+      "expected": [
+        "compare_sessions"
+      ]
+    }
+  ],
+  "heldout": [
+    {
+      "question": "Which parts lose power if VDD collapses?",
+      "expected": [
+        "trace_power"
+      ]
+    },
+    {
+      "question": "Where does U9 get its supply from?",
+      "expected": [
+        "trace_power"
+      ]
+    },
+    {
+      "question": "How many frames failed over the past minute?",
+      "expected": [
+        "measurement_statistics"
+      ]
+    },
+    {
+      "question": "What is the voltage range during the last 5 seconds?",
+      "expected": [
+        "measurement_statistics"
+      ]
+    },
+    {
+      "question": "Is the second half of the last 40 seconds worse than the first half?",
+      "expected": [
+        "compare_windows"
+      ]
+    },
+    {
+      "question": "Did it get warmer before the undervoltage?",
+      "expected": [
+        "compare_windows"
+      ]
+    },
+    {
+      "question": "What supply range is U9 allowed to see?",
+      "expected": [
+        "component_specs",
+        "datasheet_evidence"
+      ]
+    },
+    {
+      "question": "Show me the datasheet passage behind the U9 limit.",
+      "expected": [
+        "datasheet_evidence",
+        "component_specs"
+      ]
+    },
+    {
+      "question": "List the earlier incidents in this session.",
+      "expected": [
+        "event_timeline"
+      ]
+    },
+    {
+      "question": "Were any samples lost or duplicated?",
+      "expected": [
+        "event_timeline"
+      ]
+    },
+    {
+      "question": "How does this compare to the last good test?",
+      "expected": [
+        "compare_sessions"
+      ]
+    },
+    {
+      "question": "What did engineers review or acknowledge so far?",
+      "expected": [
+        "event_timeline"
+      ]
+    }
+  ]
+}
