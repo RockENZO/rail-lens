@@ -4,6 +4,7 @@ import argparse
 import json
 import platform
 import resource
+from datetime import timedelta
 from hashlib import sha256
 from math import ceil
 from pathlib import Path
@@ -101,8 +102,15 @@ def truth(c, b, mode):
     tp = fp = tn = fn = correct = 0
     times = []
     events = []
+    origin = now()
     for i, (mv, temp, label) in enumerate(cases * 1000, 1):
-        row = {"seq": i, "time": str(i), "mv": mv, "c": temp, "quality": "valid" if mv else "missing"}
+        row = {
+            "seq": i,
+            "time": (origin + timedelta(seconds=i / 20)).isoformat(),
+            "mv": mv,
+            "c": temp,
+            "quality": "valid" if mv else "missing",
+        }
         start = perf_counter()
         events += proc.process(row, i)
         times.append(1000 * (perf_counter() - start))
