@@ -109,3 +109,15 @@ CREATE TABLE IF NOT EXISTS board_bom (
     FOREIGN KEY(board_id,ref) REFERENCES engineering_records(document_id,record_id)
 );
 CREATE INDEX IF NOT EXISTS document_hash_idx ON documents(sha256);
+
+CREATE TABLE IF NOT EXISTS live_sessions (
+ id uuid PRIMARY KEY, board_id text NOT NULL REFERENCES reviews(document_id),
+ config jsonb NOT NULL, rules jsonb NOT NULL, state jsonb NOT NULL,
+ created timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS live_events (
+ session_id uuid NOT NULL REFERENCES live_sessions(id),
+ cursor bigint NOT NULL, kind text NOT NULL, body jsonb NOT NULL,
+ PRIMARY KEY(session_id,cursor)
+);
+CREATE INDEX IF NOT EXISTS live_by_kind ON live_events(session_id,kind,cursor);

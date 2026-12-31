@@ -81,6 +81,7 @@ def create_workbench(dsn: str | None = None):
         try:
             yield
         finally:
+            await live.close()
             stop.set()
             thread.join(timeout=1)
 
@@ -295,6 +296,8 @@ def create_workbench(dsn: str | None = None):
 
     from .visual_api import register
     register(app, store, get_board, validate_request)
+    from .live.service import mount
+    live = mount(app, store, get_board)
     assets = ROOT / "ui/dist"
     if assets.is_dir():
         app.mount("/workbench", StaticFiles(directory=assets, html=True), name="workbench")

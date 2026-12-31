@@ -1,0 +1,252 @@
+import asyncio
+import csv
+import logging
+from collections import deque
+from datetime import datetime
+from time import monotonic
+from uuid import uuid4,UUID
+
+from fastapi import HTTPException,WebSocket,WebSocketDisconnect,Query
+from pydantic import Field
+from typing import Literal
+
+from ...schemas import Model
+from .contracts import Config,Event,Frame,Scenario,now
+from .journal import Journal
+from .sources import Simulator,normalize,parse
+
+log=logging.getLogger(__name__)
+
+class Control(Model):
+    scenario:Scenario|None=None
+    speed:float=Field(default=1,ge=.1,le=10)
+    after:int=Field(default=0,ge=0)
+
+class Session:
+    def __init__(self,hub,config,rules,sid=None,state=None):
+        self.hub=hub
+        self.id=sid or uuid4()
+        self.config=config
+        self.rules=rules
+        self.state=state or dict(status='created',cursor=0,count=0,seq=0,gaps=0,duplicates=0,
+                           scenario=config.scenario,origin=0,automatic=True,version=0)
+        self.lock=asyncio.Lock()
+        self.cache=deque(maxlen=128)
+        self.changed=asyncio.Event()
+        self.task=None
+        self.csv=parse(config.csv) if config.csv else None
+        self.sim=Simulator(config)
+        self.sim.scenario=self.state['scenario']
+        self.sim.origin=self.state['origin']
+
+    def public(self):
+        return dict(id=str(self.id),config=self.config.model_dump(exclude={'csv'}),state=self.state,rules=self.rules)
+
+    async def save(self,items,**updates):
+        # Caller holds the session lock. Subscribers only see committed frames.
+        events=[Event(session_id=self.id,board_id=self.config.board_id,cursor=self.state['cursor']+i,
+                      kind=k,data=d).model_dump(mode='json') for i,(k,d) in enumerate(items,1)]
+        new={**self.state,**updates,'cursor':events[-1]['cursor']}
+        await asyncio.to_thread(self.hub.db.commit,self.id,new,events)
+        self.state=new
+        self.cache.extend(events)
+        self.changed.set()
+        self.changed=asyncio.Event()
+        return events
+
+    async def ingest(self,frames):
+        s=self.state
+        last=s['seq']
+        previous=datetime.fromisoformat(s['latest_time']) if s.get('latest_time') else None
+        rows=[]
+        received=now()
+        gaps=duplicates=0
+        for frame in frames:
+            if frame.seq<=last:
+                duplicates+=1
+                continue
+            gaps+=frame.seq-last-1
+            last=frame.seq
+            row=normalize(frame,received,previous,self.config.freshness,self.csv is not None)
+            if row['quality']=='valid':
+                previous=frame.timestamp
+            rows.append(row)
+        items=[]
+        if gaps or duplicates:
+            items.append(('gap',dict(missing=gaps,duplicates=duplicates,previous=s['seq'],last=last)))
+        if rows:
+            items.append(('samples',dict(rows=rows,source=self.config.source,source_id=self.config.source_id,
+                                    rail=self.config.rail,component=self.config.component,scenario=s['scenario'])))
+        await self.save(items,seq=last,count=s['count']+len(frames),gaps=s['gaps']+gaps,
+                        duplicates=s['duplicates']+duplicates,latest_time=previous.isoformat() if previous else None)
+        return dict(accepted=len(rows),duplicates=duplicates,gaps=gaps,cursor=self.state['cursor'])
+
+    async def produce(self):
+        start=monotonic()
+        offset=self.state['count']
+        try:
+            while self.state['status']=='running' and not self.hub.closing:
+                await asyncio.sleep(.05)
+                async with self.lock:
+                    if self.state['status']!='running' or self.task!=asyncio.current_task():
+                        break
+                    n=self.state['count']
+                    due=int((monotonic()-start)*self.config.rate)+offset-n
+                    if due<=0:
+                        continue
+                    batch=min(due,1000)
+                    frames=self.csv[n:n+batch] if self.csv else self.sim.read(n+1,batch,now())
+                    if not frames:
+                        await self.save([('control',{'action':'eof'})],status='stopped')
+                        break
+                    await self.ingest(frames)
+        except Exception:
+            log.exception('Acquisition failure %s',self.id)
+            async with self.lock:
+                await self.save([('gap',{'reason':'acquisition failed, check source'})],status='paused')
+
+    async def control(self,action,body):
+        async with self.lock:
+            status=self.state['status']
+            if action=='scenario' and body.scenario and self.config.source=='synthetic':
+                await self.save([('control',dict(action=action,scenario=body.scenario))],
+                                scenario=body.scenario,origin=self.state['count'])
+                self.sim.scenario=body.scenario
+                self.sim.origin=self.state['count']
+            elif action in ('start','resume') and status==('created' if action=='start' else 'paused'):
+                await self.save([('control',dict(action=action))],status='running')
+                if self.config.source in ('synthetic','csv'):
+                    self.task=asyncio.create_task(self.produce())
+            elif (action=='pause' and status=='running') or (action=='stop' and status in ('running','paused')):
+                await self.save([('control',dict(action=action))],status='paused' if action=='pause' else 'stopped')
+            else:
+                raise HTTPException(409,'Invalid session transition or source.')
+            return self.public()
+
+class Hub:
+    def __init__(self,store,board):
+        self.store=store
+        self.db=Journal(store)
+        self.board=board
+        self.sessions={}
+        self.closing=False
+
+    async def get(self,sid):
+        if sid not in self.sessions:
+            row=await asyncio.to_thread(self.db.fetch,sid)
+            if sid not in self.sessions:
+                session=Session(self,Config.model_validate(row['config']),row['rules'],sid,row['state'])
+                self.sessions[sid]=session
+                if session.state['status']=='running':
+                    async with session.lock:
+                        await session.save([('gap',{'reason':'server restarted, resume explicitly'})],status='paused')
+        return self.sessions[sid]
+
+    async def create(self,config:Config):
+        board=await asyncio.to_thread(self.board,config.board_id)
+        if not any(r['kind']=='rail' and r['id']==config.rail for r in board['records']):
+            raise HTTPException(422,'Select a reviewed rail.')
+        loads=[r for r in board['records'] if r['kind']=='edge' and r['source']==config.rail]
+        if config.component and not any(r['target']==config.component for r in loads):
+            raise HTTPException(422,'Component must be a direct reviewed load.')
+        rules=dict(board_revision=board['source']['revision'],edges=[r for r in board['records'] if r['kind']=='edge'])
+        try:
+            session=Session(self,config,rules)
+        except (ValueError,csv.Error) as exc:
+            raise HTTPException(422,'Invalid telemetry CSV. Check header, timestamp, units and sequence.') from exc
+        await asyncio.to_thread(self.db.create,session)
+        self.sessions[session.id]=session
+        return session.public()
+
+    async def close(self):
+        self.closing=True
+        for s in list(self.sessions.values()):
+            async with s.lock:
+                if s.state['status']=='running':
+                    await s.save([('control',dict(action='shutdown'))],status='paused')
+            if s.task:
+                await s.task
+
+def mount(app,store,board):
+    hub=Hub(store,board)
+    app.state.live=hub
+    base='/api/sessions'
+    path=base+'/{sid}'
+    app.post(base)(hub.create)
+    app.get(base)(hub.db.recent)
+
+    @app.get(path)
+    async def read(sid:UUID):
+        return (await hub.get(sid)).public()
+
+    @app.get(path+'/measurements')
+    def history(sid:UUID,after:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100),latest:bool=False,
+                until:int|None=None,only:str|None=None):
+        rows=hub.db.events(sid,after,limit,latest,only.split(',') if only else None,until)
+        return rows[::-1] if latest else rows
+
+    @app.post(path+'/measurements')
+    async def ingest(sid:UUID,frames:list[Frame]):
+        session=await hub.get(sid)
+        if not 1<=len(frames)<=1000:
+            raise HTTPException(422,'Supply 1–1000 frames.')
+        async with session.lock:
+            if session.state['status']!='running' or session.config.source not in ('manual','serial','scpi','mock'):
+                raise HTTPException(409,'Start a push source first.')
+            return await session.ingest(frames)
+
+    @app.post(path+'/{action}')
+    async def control(sid:UUID,action:Literal['start','stop','pause','resume','scenario','reset','replay'],body:Control=Control()):
+        s=await hub.get(sid)
+        if action=='reset':
+            if s.state['status']=='running':
+                await s.control('stop',body)
+            return await hub.create(s.config)
+        if action=='replay':
+            return dict(after=body.after,speed=body.speed,until=s.state['cursor'])
+        return await s.control(action,body)
+
+    @app.websocket('/ws/sessions/{sid}')
+    async def stream(ws:WebSocket,sid:UUID,after:int=Query(0,ge=0),until:int|None=Query(None,ge=0),
+                     speed:float=Query(1,ge=.1,le=10)):
+        if ws.headers.get('origin') not in (None,'http://'+ws.headers.get('host','')):
+            return await ws.close(1008)
+        try:
+            s=await hub.get(sid)
+        except HTTPException:
+            return await ws.close(1008)
+        await ws.accept()
+        previous=None
+        try:
+            while True:
+                signal=s.changed
+                top=s.state['cursor']
+                if after>top or (until is not None and until>top):
+                    return await ws.close(1008)
+                if until is not None and after>=until:
+                    return await ws.close()
+                if after==top:
+                    try:
+                        await asyncio.wait_for(signal.wait(),2)
+                    except TimeoutError:
+                        await ws.send_json(dict(heartbeat=top,status=s.state['status']))
+                    continue
+                if s.cache and s.cache[0]['cursor']<=after+1:
+                    events=[e for e in s.cache if e['cursor']>after][:8]
+                else:
+                    events=await asyncio.to_thread(hub.db.events,sid,after,8)
+                for event in events:
+                    if event['cursor']!=after+1:
+                        return await ws.close(1011)
+                    if until is not None:
+                        t=datetime.fromisoformat(event['received'])
+                        if previous:
+                            await asyncio.sleep(max(0,min(2,(t-previous).total_seconds())/speed))
+                        previous=t
+                    await asyncio.wait_for(ws.send_json(event),5)
+                    after=event['cursor']
+                    if after==until:
+                        return await ws.close()
+        except (TimeoutError,WebSocketDisconnect,OSError):
+            return
+    return hub

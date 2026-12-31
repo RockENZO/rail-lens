@@ -11,3 +11,59 @@ def test_contract():
         Config(board_id='a',rail='VDD',source='csv')
     e=Event(session_id=uuid4(),board_id='a',kind='samples',cursor=1,data={})
     assert Event.model_validate_json(e.model_dump_json())==e
+
+from pathlib import Path
+from fastapi.testclient import TestClient
+from backend.workbench.api import create_workbench
+from backend.workbench.live.sources import parse,Simulator,normalize
+from test_workbench import dsn,intake,review
+
+def setup_board(c):
+    board,doc=intake(c,'sensor.xml',Path('demo/sensor.xml').read_bytes(),{})
+    review(c,board,'A',doc['candidates']['records']).raise_for_status()
+    ref,data=intake(c,'reference.png',Path('demo/reference.png').read_bytes(),dict(revision='DEMO-A',public_url='https://www.ti.com/lit/ds/symlink/tmp116.pdf'))
+    review(c,ref,'DEMO-A',data['candidates']['records']).raise_for_status()
+    return board
+
+def create(c,board,**data):
+    cfg=dict(board_id=board,rail='VDD',revision='DEMO-A',rate=60)
+    row=c.post('/api/sessions',json={**cfg,**data}).raise_for_status().json()
+    return '/api/sessions/'+row['id']
+
+def test_sources():
+    cfg=Config(board_id='a',rail='VDD')
+    stamp=now()
+    assert Simulator(cfg).read(1,10,stamp)==Simulator(cfg).read(1,10,stamp)
+    row=parse('seq,timestamp,voltage,voltage_unit,current,temperature,temperature_unit\n1,2025-01-01T00:00:00Z,1800,mV,0.1,77,F')[0]
+    d=normalize(row,stamp,None,1,True)
+    assert (d['mv'],d['ma'],d['c'])==(1800,100,25)
+    assert normalize(row,stamp,None,1)['quality']=='delayed'
+
+def test_lifecycle(dsn):
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        board=setup_board(c)
+        url=create(c,board)
+        sock='ws://localhost'+url.replace('/api','/ws')
+        c.post(url+'/start').raise_for_status()
+        with c.websocket_connect(sock) as ws:
+            assert ws.receive_json()['cursor']==1
+            event=ws.receive_json()
+            assert event['kind']=='samples'
+        c.post(url+'/pause').raise_for_status()
+        with c.websocket_connect(sock+'?after=2') as ws:
+            assert ws.receive_json()['cursor']==3
+        c.post(url+'/resume').raise_for_status()
+        c.post(url+'/stop').raise_for_status()
+        end=c.post(url+'/replay').json()['until']
+        with c.websocket_connect(sock+f'?until={end}&speed=10') as ws:
+            assert [ws.receive_json()['cursor'] for _ in range(end)]==list(range(1,end+1))
+        assert c.post(url+'/reset').json()['state']['cursor']==0
+        other=create(c,board,source='manual')
+        c.post(other+'/start').raise_for_status()
+        row=dict(seq=1,timestamp=now().isoformat(),voltage=2,temperature=25)
+        resp=c.post(other+'/measurements',json=[row,row,dict(row,seq=3)]).json()
+        assert resp['accepted']==2 and resp['duplicates']==resp['gaps']==1
+        assert c.get(url).json()['state']['cursor']==end
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        assert c.get(other).json()['state']['status']=='paused'
+        assert len(c.get(url+'/measurements').json())==end
