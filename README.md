@@ -1,4 +1,33 @@
-# Rail Lens 3.0 — Visual Grounding & Multimodal Hardware Copilot
+# Rail Lens 3.0 — Real-time hardware testing and visual investigation
+
+Run a synthetic test, inspect voltage, current and ambient temperature together, then trace a supply fault to a reviewed pin and the supporting datasheet. Rail Lens is an independent open-source engineering project. A model is optional. Numerical decisions always come from approved records and deterministic code.
+
+![A simulated voltage droop at U9 in Live Testing](docs/screens/live.png)
+
+## Start a local test
+
+Install Docker Compose, uv, Python 3.12 or 3.13, Node 24 and npm. Start Docker, then run from the repository root
+
+```sh
+make demo
+```
+
+Open [Live Testing](http://127.0.0.1:8000/workbench/#live). Choose **Load live demo → Start → Trigger droop**. Inspect the U9 incident, open **Evidence**, return to Live Testing and ask which components could be affected. **Recover**, resolve the incident and stop. Replay or export the session. All demo data is synthetic. [Full walkthrough](docs/demo-walkthrough.md#investigating-an-intermittent-power-rail-failure).
+
+After setup use `make dev`. Ctrl-C stops the service and the database if the command started it. The existing project volume stays intact. Use one process on loopback. No authentication is provided. First installation requires network access for packages and Docker images. Offline mode needs no network after installation.
+
+| Command | Scope |
+|---|---|
+| `make setup` | Install locked Python and frontend dependencies |
+| `make test` | Live Python lint, frontend type check and build, Node and Python suites with PostgreSQL |
+| `make benchmark` | Deterministic timing and evidence run in a temporary schema |
+| `TMP116_PDF=/path/to/tmp116.pdf make browser` | Playwright workflows with the [public datasheet](https://www.ti.com/lit/ds/symlink/tmp116.pdf) and installed Chromium |
+
+Install Chromium once with `npm exec --prefix ui -- playwright install chromium` or set PLAYWRIGHT_CHROMIUM_EXECUTABLE. The test wrapper uses its own project on port 55433 unless RAIL_LENS_TEST_DATABASE_URL is set. PostgreSQL data grows with recorded sessions. Stop acquisition when finished, even if the browser closes.
+
+[Live architecture and API](docs/rail-lens-v3-architecture.md) · [Engineering guide](docs/engineering-guide-v3.md) · [Read-only instruments](docs/hardware-adapters.md) · [Benchmarks](docs/performance-v3.md) · [Development record](docs/rail-lens-v3-progress.md)
+
+## Visual grounding and multimodal hardware copilot
 
 Review a diagram against a KiCad export, link visible references to components and check a selected bench sample against approved supply limits. The local FastAPI service serves the React application and stores source bytes, reviews and reports in PostgreSQL. The offline workflow needs no model or API key.
 

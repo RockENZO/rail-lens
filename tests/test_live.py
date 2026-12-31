@@ -1,217 +1,448 @@
+import asyncio
+from pathlib import Path
+from threading import Event as ThreadEvent
+from time import monotonic, sleep
 from uuid import uuid4
+
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from backend.workbench.live.contracts import Config,Event,Frame,now
+from test_workbench import dsn as dsn  # noqa: PLC0414 -- shared pytest fixture
+from test_workbench import intake, review
+
+from backend.workbench.api import create_workbench
+from backend.workbench.live.agent import Guidance, Tool, compare, graph, plan
+from backend.workbench.live.contracts import Config, Event, Frame, now
+from backend.workbench.live.rules import Processor, verify
+from backend.workbench.live.sources import Simulator, normalize, parse
+
 
 def test_contract():
-    for change in [dict(seq=0),dict(timestamp='2026-01-01T10:00:00'),dict(voltage=float('nan')),dict(voltage_unit='W')]:
+    for change in [
+        {"seq": 0},
+        {"timestamp": "2026-01-01T10:00:00"},
+        {"voltage": float("nan")},
+        {"voltage_unit": "W"},
+    ]:
         with pytest.raises(ValidationError):
-            Frame.model_validate(dict({'seq':1,'timestamp':now()},**change))
+            Frame.model_validate(dict({"seq": 1, "timestamp": now()}, **change))
     with pytest.raises(ValidationError):
-        Config(board_id='a',rail='VDD',source='csv')
-    e=Event(session_id=uuid4(),board_id='a',kind='samples',cursor=1,data={})
-    assert Event.model_validate_json(e.model_dump_json())==e
+        Config(board_id="a", rail="VDD", source="csv")
+    e = Event(session_id=uuid4(), board_id="a", kind="control", cursor=1, data={"action": "pause"})
+    assert Event.model_validate_json(e.model_dump_json()) == e
+    with pytest.raises(ValidationError):
+        Event.model_validate({**e.model_dump(), "kind": "samples", "data": {}})
+    with pytest.raises(ValidationError):
+        Frame(seq=1, timestamp=now(), voltage=True)
 
-from pathlib import Path
-from fastapi.testclient import TestClient
-from backend.workbench.api import create_workbench
-from backend.workbench.live.sources import parse,Simulator,normalize
-from test_workbench import dsn,intake,review
 
 def setup_board(c):
-    board,doc=intake(c,'sensor.xml',Path('demo/sensor.xml').read_bytes(),{})
-    review(c,board,'A',doc['candidates']['records']).raise_for_status()
-    ref,data=intake(c,'reference.png',Path('demo/reference.png').read_bytes(),dict(revision='DEMO-A',public_url='https://www.ti.com/lit/ds/symlink/tmp116.pdf'))
-    review(c,ref,'DEMO-A',data['candidates']['records']).raise_for_status()
+    board, doc = intake(c, "sensor.xml", Path("demo/sensor.xml").read_bytes(), {})
+    review(c, board, "A", doc["candidates"]["records"]).raise_for_status()
+    ref, data = intake(
+        c,
+        "reference.png",
+        Path("demo/reference.png").read_bytes(),
+        {"revision": "DEMO-A", "public_url": "https://www.ti.com/lit/ds/symlink/tmp116.pdf"},
+    )
+    review(c, ref, "DEMO-A", data["candidates"]["records"]).raise_for_status()
     return board
 
-def create(c,board,**data):
-    cfg=dict(board_id=board,rail='VDD',revision='DEMO-A',rate=60)
-    row=c.post('/api/sessions',json={**cfg,**data}).raise_for_status().json()
-    return '/api/sessions/'+row['id']
+
+def create(c, board, **data):
+    cfg = {"board_id": board, "rail": "VDD", "revision": "DEMO-A", "rate": 60}
+    row = c.post("/api/sessions", json={**cfg, **data}).raise_for_status().json()
+    return "/api/sessions/" + row["id"]
+
 
 def test_sources():
-    cfg=Config(board_id='a',rail='VDD')
-    stamp=now()
-    assert Simulator(cfg).read(1,10,stamp)==Simulator(cfg).read(1,10,stamp)
-    row=parse('seq,timestamp,voltage,voltage_unit,current,temperature,temperature_unit\n1,2025-01-01T00:00:00Z,1800,mV,0.1,77,F')[0]
-    d=normalize(row,stamp,None,1,True)
-    assert (d['mv'],d['ma'],d['c'])==(1800,100,25)
-    assert normalize(row,stamp,None,1)['quality']=='delayed'
+    cfg = Config(board_id="a", rail="VDD")
+    stamp = now()
+    assert Simulator(cfg).read(1, 10, stamp) == Simulator(cfg).read(1, 10, stamp)
+    row = parse(
+        "seq,timestamp,voltage,voltage_unit,current,temperature,temperature_unit\n1,2025-01-01T00:00:00Z,1800,mV,0.1,77,F"
+    )[0]
+    d = normalize(row, stamp, None, 1, True)
+    assert (d["mv"], d["ma"], d["c"]) == (1800, 100, 25)
+    assert normalize(row, stamp, None, 1)["quality"] == "delayed"
+
 
 def test_lifecycle(dsn):
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        board=setup_board(c)
-        url=create(c,board)
-        sock='ws://localhost'+url.replace('/api','/ws')
-        c.post(url+'/start').raise_for_status()
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        board = setup_board(c)
+        url = create(c, board)
+        sock = "ws://localhost" + url.replace("/api", "/ws")
+        c.post(url + "/start").raise_for_status()
         with c.websocket_connect(sock) as ws:
-            assert ws.receive_json()['cursor']==1
-            event=ws.receive_json()
-            assert event['kind']=='samples'
-        c.post(url+'/pause').raise_for_status()
-        with c.websocket_connect(sock+'?after=2') as ws:
-            assert ws.receive_json()['cursor']==3
-        c.post(url+'/resume').raise_for_status()
-        c.post(url+'/stop').raise_for_status()
-        end=c.post(url+'/replay').json()['until']
-        with c.websocket_connect(sock+f'?until={end}&speed=10') as ws:
-            assert [ws.receive_json()['cursor'] for _ in range(end)]==list(range(1,end+1))
-        assert c.post(url+'/reset').json()['state']['cursor']==0
-        other=create(c,board,source='manual')
-        c.post(other+'/start').raise_for_status()
-        row=dict(seq=1,timestamp=now().isoformat(),voltage=2,temperature=25)
-        resp=c.post(other+'/measurements',json=[row,row,dict(row,seq=3)]).json()
-        assert resp['accepted']==2 and resp['duplicates']==resp['gaps']==1
-        assert c.get(url).json()['state']['cursor']==end
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        assert c.get(other).json()['state']['status']=='paused'
-        assert len(c.get(url+'/measurements').json())==end
+            assert ws.receive_json()["cursor"] == 1
+            event = ws.receive_json()
+            assert event["kind"] == "samples"
+        c.post(url + "/pause").raise_for_status()
+        with c.websocket_connect(sock + "?after=2") as ws:
+            assert ws.receive_json()["cursor"] == 3
+        c.post(url + "/resume").raise_for_status()
+        c.post(url + "/stop").raise_for_status()
+        end = c.post(url + "/replay").json()["until"]
+        with c.websocket_connect(sock + f"?until={end}&speed=10") as ws:
+            assert [ws.receive_json()["cursor"] for _ in range(end)] == list(range(1, end + 1))
+        assert c.post(url + "/reset").json()["state"]["cursor"] == 0
+        other = create(c, board, source="manual")
+        c.post(other + "/start").raise_for_status()
+        row = {"seq": 1, "timestamp": now().isoformat(), "voltage": 2, "temperature": 25}
+        resp = c.post(other + "/measurements", json=[row, row, dict(row, seq=3)]).json()
+        assert resp["accepted"] == 2 and resp["duplicates"] == resp["gaps"] == 1
+        assert c.get(url).json()["state"]["cursor"] == end
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        assert c.get(other).json()["state"]["status"] == "paused"
+        assert len(c.get(url + "/measurements").json()) == end
 
-from backend.workbench.live.rules import Processor,verify
 
 def test_rules_and_debounce():
-    rule=dict(ref='U9',pin='V+',rows=[dict(limits=[1900,5500],ambient=[-55,150])])
-    cfg=Config(board_id='board',rail='VDD')
-    proc=Processor(cfg,{'checks':[rule]}, {})
-    events=[]
-    for seq,(v,t,status) in enumerate([(1900,25,'PASS'),(5500,150,'PASS'),(2000,None,'UNKNOWN'),(2000,151,'UNKNOWN')],1):
-        assert verify(rule,dict(mv=v,c=t,quality='valid'))[0]==status
-    for seq,v in enumerate([2000,1899,1898,1899,1901,1916,2000],1):
-        p=dict(seq=seq,time=str(seq),mv=v,c=25,quality='valid')
-        events.extend(proc.process(p,seq))
-        if seq==2:assert p['status']=='FAIL' and not events
-    assert [e[1]['status'] for e in events]==['OPEN','RECOVERED']
-    assert events[-1][1]['min_mv']==1898
-    assert proc.snapshot()['statistics']['max_mv']==2000
+    rule = {"ref": "U9", "pin": "V+", "rows": [{"limits": [1900, 5500], "ambient": [-55, 150]}]}
+    cfg = Config(board_id="board", rail="VDD")
+    proc = Processor(cfg, {"checks": [rule]}, {})
+    events = []
+    for seq, (v, t, status) in enumerate(
+        [(1900, 25, "PASS"), (5500, 150, "PASS"), (2000, None, "UNKNOWN"), (2000, 151, "UNKNOWN")], 1
+    ):
+        assert verify(rule, {"mv": v, "c": t, "quality": "valid"})[0] == status
+    for seq, v in enumerate([2000, 1899, 1898, 1899, 1901, 1916, 2000], 1):
+        p = {"seq": seq, "time": str(seq), "mv": v, "c": 25, "quality": "valid"}
+        events.extend(proc.process(p, seq))
+        if seq == 2:
+            assert p["status"] == "FAIL" and not events
+    assert [e[1]["status"] for e in events] == ["OPEN", "RECOVERED"]
+    assert events[-1][1]["min_mv"] == 1898
+    assert proc.snapshot()["statistics"]["max_mv"] == 2000
 
-from backend.workbench.live.agent import Tool,plan,graph,compare
-from time import sleep,monotonic
 
-def wait_for(c,url,status):
-    end=monotonic()+5
-    while monotonic()<end:
-        entries=c.get(url+'/measurements?only=investigation&latest=true').json()
-        if entries and entries[-1]['data']['status']==status:return entries[-1]['data']
-        sleep(.03)
+def wait_for(c, url, status):
+    end = monotonic() + 5
+    while monotonic() < end:
+        entries = c.get(url + "/measurements?only=investigation&latest=true").json()
+        if entries and entries[-1]["data"]["status"] == status:
+            return entries[-1]["data"]
+        sleep(0.03)
     pytest.fail(str(entries)[-500:])
 
+
 def test_agent(dsn):
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        url=create(c,setup_board(c),source='manual',mode='ollama')
-        c.app.state.live.model.name=''
-        c.post(url+'/start')
-        rows=[dict(seq=i,timestamp=now().isoformat(),voltage=1.8,temperature=25) for i in (1,2)]
-        c.post(url+'/measurements',json=rows).raise_for_status()
-        result=wait_for(c,url,'completed')
-        assert result['observed_facts']['fail']==2 and result['provider'].startswith('deterministic')
-        assert result['potentially_affected_nodes']==['U9']
-        assert result['supporting_evidence'][0]['revision']=='DEMO-A'
-        c.post(url+'/ask',json={'question':'What changed in the last 30 seconds?'}).raise_for_status()
-        assert wait_for(c,url,'completed')['comparisons']['compare_windows']['first_half']['fail']==1
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        url = create(c, setup_board(c), source="manual", mode="ollama")
+        c.app.state.live.model.name = ""
+        c.post(url + "/start")
+        rows = [
+            {"seq": i, "timestamp": now().isoformat(), "voltage": 1.8, "temperature": 25} for i in (1, 2)
+        ]
+        c.post(url + "/measurements", json=rows).raise_for_status()
+        result = wait_for(c, url, "completed")
+        assert result["observed_facts"]["fail"] == 2 and result["provider"].startswith("deterministic")
+        assert result["potentially_affected_nodes"] == ["U9"]
+        assert result["supporting_evidence"][0]["revision"] == "DEMO-A"
+        c.post(url + "/ask", json={"question": "What changed in the last 30 seconds?"}).raise_for_status()
+        assert wait_for(c, url, "completed")["comparisons"]["compare_windows"]["first_half"]["fail"] == 1
+
 
 def test_agent_tools():
-    with pytest.raises(ValidationError):Tool(name='apply_voltage')
-    assert plan('compare previous successful session')[-1].name=='compare_sessions'
-    assert graph([dict(source='A',target='B'),dict(source='B',target='A')],'A')['downstream']==['B']
-    assert compare([])['rise_before_drop'] is None
+    with pytest.raises(ValidationError):
+        Tool(name="apply_voltage")
+    assert plan("compare previous successful session")[-1].name == "compare_sessions"
+    assert graph([{"source": "A", "target": "B"}, {"source": "B", "target": "A"}], "A")["downstream"] == [
+        "B"
+    ]
+    assert compare([])["rise_before_drop"] is None
 
-import asyncio
-from threading import Event as ThreadEvent
-from backend.workbench.live.agent import Guidance
 
 class Slow:
-    name='test double'
+    name = "test double"
+
     def __init__(self):
-        self.started=ThreadEvent()
-        self.cancelled=ThreadEvent()
-    async def advise(self,context):
+        self.started = ThreadEvent()
+        self.cancelled = ThreadEvent()
+
+    async def advise(self, context):
         self.started.set()
-        try:await asyncio.sleep(30)
+        try:
+            await asyncio.sleep(30)
         except asyncio.CancelledError:
             self.cancelled.set()
             # Simulate a provider returning despite cancellation.
-            return Guidance(check='ambient')
+            return Guidance(check="ambient")
+
 
 def test_human_priority(dsn):
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        hub=c.app.state.live
-        hub.model=Slow()
-        url=create(c,setup_board(c),source='manual',mode='ollama')
-        c.post(url+'/start')
-        def send(i,v):
-            rows=[dict(seq=k,timestamp=now().isoformat(),voltage=v,temperature=25) for k in (i,i+1)]
-            c.post(url+'/measurements',json=rows).raise_for_status()
-        def decide(action,**args):
-            return c.post(url+'/decision',json=dict(action=action,**args)).raise_for_status()
-        send(1,1.8)
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        hub = c.app.state.live
+        hub.model = Slow()
+        url = create(c, setup_board(c), source="manual", mode="ollama")
+        c.post(url + "/start")
+
+        def send(i, v):
+            rows = [
+                {"seq": k, "timestamp": now().isoformat(), "voltage": v, "temperature": 25}
+                for k in (i, i + 1)
+            ]
+            c.post(url + "/measurements", json=rows).raise_for_status()
+
+        def decide(action, **args):
+            return c.post(url + "/decision", json=dict(action=action, **args)).raise_for_status()
+
+        send(1, 1.8)
         assert hub.model.started.wait(4)
-        original=wait_for(c,url,'running')
-        iid=original['incident_id']
-        decide('acknowledge',incident_id=iid)
-        send(3,2)
+        original = wait_for(c, url, "running")
+        iid = original["incident_id"]
+        decide("acknowledge", incident_id=iid)
+        send(3, 2)
         assert hub.model.cancelled.wait(2)
-        assert wait_for(c,url,'running')['version']==2
-        decide('resolve',incident_id=iid)
-        c.post(url+'/ask',json={'question':'What changed?'}).raise_for_status()
-        send(5,1.7)
-        assert wait_for(c,url,'running')['version']==3
-        assert c.post(url+'/decision',json=dict(action='cancel',version=1)).status_code==409
-        decide('cancel',version=3)
-        decide('auto_off')
-        send(7,2)
-        assert c.get(url).json()['state']['seq']==8
-        assert wait_for(c,url,'cancelled')['version']==3
-        events=c.get(url+'/measurements?only=investigation').json()
-        assert not any(e['data']['status']=='completed' for e in events)
-        decide('auto_on')
+        assert wait_for(c, url, "running")["version"] == 2
+        decide("resolve", incident_id=iid)
+        c.post(url + "/ask", json={"question": "What changed?"}).raise_for_status()
+        send(5, 1.7)
+        assert wait_for(c, url, "running")["version"] == 3
+        assert c.post(url + "/decision", json={"action": "cancel", "version": 1}).status_code == 409
+        decide("cancel", version=3)
+        decide("auto_off")
+        send(7, 2)
+        assert c.get(url).json()["state"]["seq"] == 8
+        assert wait_for(c, url, "cancelled")["version"] == 3
+        events = c.get(url + "/measurements?only=investigation").json()
+        assert not any(e["data"]["status"] == "completed" for e in events)
+        decide("auto_on")
+
 
 def test_revision_pin_and_review_gate(dsn):
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        board=setup_board(c)
-        session=c.get(create(c,board,revision='OTHER')).json()
-        assert session['rules']['checks'][0]['number']=='2'
-        assert session['rules']['checks'][0]['rows']==[]
-        assert create(c,board,component='U9')
-        for invalid in [dict(rail='U9'),dict(rail='VDD',component='U7')]:
-            assert c.post('/api/sessions',json=dict(board_id=board,**invalid)).status_code==422
-        draft,_=intake(c,'sensor.xml',Path('demo/sensor.xml').read_bytes(),{})
-        assert c.post('/api/sessions',json=dict(board_id=draft,rail='VDD')).status_code==409
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        board = setup_board(c)
+        session = c.get(create(c, board, revision="OTHER")).json()
+        assert session["rules"]["checks"][0]["number"] == "2"
+        assert session["rules"]["checks"][0]["rows"] == []
+        assert create(c, board, component="U9")
+        for invalid in [{"rail": "U9"}, {"rail": "VDD", "component": "U7"}]:
+            assert c.post("/api/sessions", json=dict(board_id=board, **invalid)).status_code == 422
+        draft, _ = intake(c, "sensor.xml", Path("demo/sensor.xml").read_bytes(), {})
+        assert c.post("/api/sessions", json={"board_id": draft, "rail": "VDD"}).status_code == 409
 
-def test_instruments(dsn,monkeypatch):
-    from backend.workbench.live.instrument import forward,Mock,Scpi,Serial,frames
-    monkeypatch.setattr('backend.workbench.live.instrument.time.sleep',lambda _:None)
+
+def test_instruments(dsn, monkeypatch):
+    from backend.workbench.live.instrument import Mock, Scpi, Serial, forward, frames
+
+    monkeypatch.setattr("backend.workbench.live.instrument.time.sleep", lambda _: None)
+
+    calls = []
+
     class Device:
-        name='mock'
-        calls=[]
-        def query(self,text):
-            self.calls.append(text)
-            return 'DMM' if text=='*IDN?' else '1.81'
-        def read_until(self,*args):
+        name = "mock"
+
+        def query(self, text):
+            calls.append(text)
+            return "DMM" if text == "*IDN?" else "1.81"
+
+        def read_until(self, *args):
             return b'{"voltage":1.95}\n'
-        def close(self):self.calls.append('closed')
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        board=setup_board(c)
-        for kind,connect in [('serial',lambda:Serial(Device())),('scpi',lambda:Scpi(Device())),('mock',Mock)]:
-            path=create(c,board,source=kind)
-            c.post(path+'/start').raise_for_status()
-            forward(c,path,kind,connect,2)
-            assert c.get(path).json()['state']['count']==2
-        assert Device.calls==['closed','*IDN?','FETCh?','FETCh?','closed']
-    attempts=iter([None,Mock()])
-    stream=frames(lambda:next(attempts),0,.01)
-    assert next(stream).quality=='disconnected'
-    assert next(stream).voltage==2
+
+        def close(self):
+            calls.append("closed")
+
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        board = setup_board(c)
+        for kind, connect in [
+            ("serial", lambda: Serial(Device())),
+            ("scpi", lambda: Scpi(Device())),
+            ("mock", Mock),
+        ]:
+            path = create(c, board, source=kind)
+            c.post(path + "/start").raise_for_status()
+            forward(c, path, kind, connect, 2)
+            assert c.get(path).json()["state"]["count"] == 2
+        assert calls == ["closed", "*IDN?", "FETCh?", "FETCh?", "closed"]
+    attempts = iter([None, Mock()])
+    stream = frames(lambda: next(attempts), 0, 0.01)
+    assert next(stream).quality == "disconnected"
+    assert next(stream).voltage == 2
     stream.close()
 
+
 def test_reports(dsn):
-    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
-        url=create(c,setup_board(c),source='manual')
-        c.post(url+'/start')
-        c.post(url+'/measurements',json=[dict(seq=1,timestamp=now().isoformat(),voltage=2,temperature=25)])
-        c.post(url+'/ask',json={'question':'<script>alert(1)</script>'})
-        wait_for(c,url,'completed')
-        report=c.get(url+'/report').raise_for_status().json()
-        assert report['timeline'][-1]['cursor']==report['session']['state']['cursor']
-        html=c.get(url+'/report?format=html').raise_for_status().text
-        assert '<script>' not in html and '&lt;script&gt;' in html and '<svg' in html
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        url = create(c, setup_board(c), source="manual")
+        c.post(url + "/start")
+        c.post(
+            url + "/measurements",
+            json=[{"seq": 1, "timestamp": now().isoformat(), "voltage": 2, "temperature": 25}],
+        )
+        c.post(url + "/ask", json={"question": "<script>alert(1)</script>"})
+        wait_for(c, url, "completed")
+        report = c.get(url + "/report").raise_for_status().json()
+        assert report["timeline"][-1]["cursor"] == report["session"]["state"]["cursor"]
+        html = c.get(url + "/report?format=html").raise_for_status().text
+        assert "<script>" not in html and "&lt;script&gt;" in html and "<svg" in html
+
+
+def test_restart_and_comparison(dsn):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        board = setup_board(c)
+        previous = create(c, board, source="manual")
+        c.post(previous + "/start").raise_for_status()
+        c.post(
+            previous + "/measurements",
+            json=[{"seq": 1, "timestamp": now().isoformat(), "voltage": 2, "temperature": 25}],
+        ).raise_for_status()
+        c.post(previous + "/stop").raise_for_status()
+        path = create(c, board, source="manual")
+        c.post(path + "/start").raise_for_status()
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        assert c.get(path).json()["state"]["status"] == "paused"
+        c.post(path + "/resume").raise_for_status()
+        c.post(path + "/ask", json={"question": "Compare the previous successful run"}).raise_for_status()
+        selected = wait_for(c, path, "completed")["comparisons"]["compare_sessions"]
+        assert selected["id"] == previous.split("/")[-1]
+        assert c.post(path + "/replay", json={"after": 999}).status_code == 422
+
+
+def test_concurrent_channels_and_missing_quality():
+    cfg = Config(board_id="board", rail="VDD")
+    rows = [{"limits": [1900, 5500], "ambient": [0, 100]}]
+    processor = Processor(
+        cfg, {"checks": [{"ref": ref, "pin": "V+", "rows": rows} for ref in ("U9", "U5")]}, {}
+    )
+    events = []
+    for i, q in enumerate(
+        ["valid", "valid", "disconnected", "invalid", "out_of_order", "delayed", "valid", "valid"], 1
+    ):
+        p = {"seq": i, "time": str(i), "mv": 1800 if i < 3 else 2000, "c": 25, "quality": q}
+        events.extend(processor.process(p, i))
+        if q != "valid":
+            assert p["status"] == "UNKNOWN"
+    assert [e["status"] for _, e in events] == ["OPEN", "OPEN", "RECOVERED", "RECOVERED"]
+    assert {e["component"] for _, e in events} == {"U5", "U9"}
+
+
+def test_csv_replay(dsn):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        board = setup_board(c)
+        path = create(
+            c,
+            board,
+            source="csv",
+            csv="seq,timestamp,voltage,temperature\n1,2025-10-12T11:11:11Z,2,25\n2,2025-10-12T11:11:09Z,1.8,25",
+        )
+        c.post(path + "/start").raise_for_status()
+        with c.websocket_connect("ws://localhost" + path.replace("/api", "/ws")) as ws:
+            rows = []
+            while True:
+                e = ws.receive_json()
+                rows.extend(e["data"].get("rows", []))
+                if e["data"].get("action") == "eof":
+                    break
+        assert [r["status"] for r in rows] == ["PASS", "UNKNOWN"]
+        assert rows[-1]["quality"] == "out_of_order"
+
+
+def test_model_timeout_fallback(dsn):
+    class Timeout:
+        name = "test-timeout"
+
+        async def advise(self, context):
+            raise TimeoutError
+
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        c.app.state.live.model = Timeout()
+        path = create(c, setup_board(c), source="manual", mode="ollama")
+        c.post(path + "/start").raise_for_status()
+        c.post(
+            path + "/measurements",
+            json=[
+                {"seq": i, "timestamp": now().isoformat(), "voltage": 1.7, "temperature": 25}
+                for i in [1, 2]
+            ],
+        ).raise_for_status()
+        result = wait_for(c, path, "completed")
+        assert result["trace"][-1]["error"] == "TimeoutError"
+        assert result["provider"].startswith("deterministic")
+        assert result["verification_results"]["FAIL"] == 2
+        assert "1900" in result["answers"][0]
+        assert c.post(path + "/decision", json={"action": "acknowledge"}).status_code == 422
+        assert c.post(path + "/ask", json={"question": "  "}).status_code == 422
+        assert c.post(path + "/ask", json={"question": "Why?", "tool": "write"}).status_code == 422
+
+
+def test_event_backfill_and_isolation(dsn):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        board = setup_board(c)
+        path = create(c, board, source="manual")
+        other = create(c, board, source="manual")
+        c.post(path + "/start").raise_for_status()
+        c.post(path + "/decision", json={"action": "auto_off"}).raise_for_status()
+        for i in range(1, 40):
+            c.post(
+                path + "/measurements",
+                json=[
+                    {
+                        "seq": i,
+                        "timestamp": now().isoformat(),
+                        "voltage": 1.8 if i < 4 else 2,
+                        "temperature": 25,
+                    }
+                ],
+            ).raise_for_status()
+        sock = "ws://localhost" + path.replace("/api", "/ws")
+        with c.websocket_connect(sock + "?after=2") as ws:
+            events = [ws.receive_json() for _ in range(41)]
+        assert [e["cursor"] for e in events] == list(range(3, 44))
+        incidents = [e["data"] for e in events if e["kind"] == "incident"]
+        assert [i["status"] for i in incidents] == ["OPEN", "RECOVERED"]
+        assert c.get(other + "/measurements").json() == []
+        assert (
+            c.post(other + "/ask", json={"question": "Why?", "incident_id": incidents[0]["id"]}).status_code
+            == 404
+        )
+
+
+def test_all_sources_and_crossing_flags():
+    from typing import get_args
+
+    from backend.workbench.live.contracts import Scenario
+
+    for scenario in get_args(Scenario):
+        cfg = Config(board_id="board", rail="VDD", scenario=scenario, rate=10)
+        rows = Simulator(cfg).read(1, 100, now())
+        assert len(rows) == 100
+        if scenario in ("missing", "disconnected", "delayed", "invalid", "out_of_order"):
+            assert all(r.quality == scenario for r in rows)
+        if scenario in ("droop", "drop", "correlated", "intermittent"):
+            assert min(r.voltage for r in rows) < 1.9
+        if scenario == "spike":
+            assert max(r.voltage for r in rows) > 5.5
+        if scenario in ("heat", "correlated"):
+            assert rows[-1].temperature > rows[0].temperature
+
+
+def test_identical_conditions_conflict():
+    from backend.workbench.copilot import supply_index
+
+    class Fake:
+        def specs(self, *args):
+            return [
+                {
+                    "document_id": "d",
+                    "source": {"revision": "A", "sha256": "test"},
+                    "body": {
+                        "conditions": "unconditional",
+                        "voltage": {"minimum": low, "maximum": "5.5"},
+                        "unit": "V",
+                        "rating": "recommended",
+                        "part": "PART",
+                        "pin": "V+",
+                    },
+                }
+                for low in ["1.8", "1.9"]
+            ]
+
+    board = {
+        "records": [
+            {"id": "edge", "kind": "edge", "source": "VDD", "target": "U9", "pin": "V+"},
+            {"id": "U9", "kind": "component", "part": "PART"},
+        ]
+    }
+    packets, issues = supply_index(Fake(), board, "VDD", "A")
+    assert not packets and "Conflicting" in issues[0]["reason"]

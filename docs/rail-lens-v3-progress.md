@@ -39,3 +39,13 @@ Versioned load and local model results recorded. Rechecked changed TPS7A20 revis
 ## Phase 9
 
 Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten live tests and all three Chrome scenarios passed. Inspected desktop and narrow layouts. Next harden resource limits, latency, documentation and CI.
+
+## Phase 10 · local integration verified, endurance and remote CI pending
+
+- [x] Added limits on resident sessions and event caches, deferred automatic work during user questions, prior-run comparison and per-event inspection. Tested restart, history beyond cache, two simultaneous loads, all simulator scenarios, timeouts and contradictory specifications.
+- [x] Real Chromium workflow exercised the controls, source navigation, historical replay and both downloads. A controlled waiting provider enabled interruption and redirection. Latest sample age at draw measured 76 ms P95 in the 12-second browser run.
+- [x] make setup, make dev on loopback and HTTP mock reader verified. 12 frames passed. Server shut down gracefully. make test passed 60 Python and 7 Node tests including PostgreSQL, TypeScript build and live module checks. make browser passed all 3 workflows.
+- [x] Added operational scripts, API protocol, diagrams, learning guide, instrument instructions and performance records.
+- [ ] Finish the acquisition soak, confirm test database shutdown with volume intact, then check remote CI.
+
+Limits include one local writer, one monitored rail per session, a bounded English intent planner, diagnostic choice only for local inference, no physical device validation and no measured guarantee of sustained exact stress throughput. No hosted service or distributed database required.
