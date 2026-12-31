@@ -198,6 +198,12 @@ def mount(app,store,board):
     async def read(sid:UUID):
         return (await hub.get(sid)).public()
 
+    @app.get(path+'/report')
+    async def report(sid:UUID,format:Literal['json','html']='json'):
+        from .report import export
+        session=await hub.get(sid)
+        return export(hub.db,sid,session.public(),format)
+
     @app.get(path+'/measurements')
     def history(sid:UUID,after:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100),latest:bool=False,
                 until:int|None=None,only:str|None=None):

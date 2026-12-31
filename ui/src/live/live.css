@@ -27,3 +27,4 @@
 .network img{width:100%;display:block}
 .network figure i{position:absolute;background:#1391f455;border:2px solid #0076ed}
 .live .FAIL{color:#ff9b85}.live .PASS{color:#65e1c2}.live .UNKNOWN{color:#ffc877}
+.live a{color:#8bcaff}.live .strip a{padding:5px 4px}.live button[aria-pressed=true]{background:#164758;border-color:#5ccbd6;color:white}

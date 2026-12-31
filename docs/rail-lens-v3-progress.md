@@ -35,3 +35,7 @@ Opt-in passive serial, fixed VISA queries and mock feed verified via test double
 ## Phase 8
 
 Versioned load and local model results recorded. Rechecked changed TPS7A20 revision and VIN coordinates, then reproduced 4/4 specifications and 2/2 Recall@6. Soak in progress. Next add export.
+
+## Phase 9
+
+Integrated live demo, incident replay and escaped HTML and JSON downloads. Ten live tests and all three Chrome scenarios passed. Inspected desktop and narrow layouts. Next harden resource limits, latency, documentation and CI.

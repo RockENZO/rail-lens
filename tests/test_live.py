@@ -203,3 +203,15 @@ def test_instruments(dsn,monkeypatch):
     assert next(stream).quality=='disconnected'
     assert next(stream).voltage==2
     stream.close()
+
+def test_reports(dsn):
+    with TestClient(create_workbench(dsn),base_url='http://localhost') as c:
+        url=create(c,setup_board(c),source='manual')
+        c.post(url+'/start')
+        c.post(url+'/measurements',json=[dict(seq=1,timestamp=now().isoformat(),voltage=2,temperature=25)])
+        c.post(url+'/ask',json={'question':'<script>alert(1)</script>'})
+        wait_for(c,url,'completed')
+        report=c.get(url+'/report').raise_for_status().json()
+        assert report['timeline'][-1]['cursor']==report['session']['state']['cursor']
+        html=c.get(url+'/report?format=html').raise_for_status().text
+        assert '<script>' not in html and '&lt;script&gt;' in html and '<svg' in html

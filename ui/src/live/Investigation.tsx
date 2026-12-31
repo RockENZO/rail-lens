@@ -29,6 +29,7 @@ export function Investigation({session,events,act,open,inspect,replay}:Props){
  <div className="strip">
  {issue.status==='OPEN'&&<button disabled={replay} onClick={()=>decide('acknowledge')}>Acknowledge</button>}
  {issue.status==='RECOVERED'&&<button disabled={replay} onClick={()=>decide('resolve')}>Resolve</button>}
+ <button disabled={replay} onClick={()=>act('replay',{after:Math.max(0,issue.cursor-10)})}>Replay incident</button>
  <button disabled={replay} onClick={()=>decide('suspect')}>Suspect false positive</button>
  <button onClick={()=>open({...issue.spec.evidence,document_id:issue.spec.source.id,revision:issue.spec.source.revision})}>Evidence · p.{issue.spec.evidence.page}</button>
  </div></>}

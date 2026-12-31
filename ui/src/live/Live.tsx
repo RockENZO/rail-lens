@@ -35,6 +35,9 @@ export function Live({docs,mode,reload,open}:{docs:ListRow[],mode:Mode,reload:()
  <aside><h2>Test bench</h2><button className="primary" disabled={busy} onClick={()=>create(true)}>Load live demo</button>
  <small>Intermittent power rail failure · synthetic board</small>
  <label>Test sessions<select value={id} onChange={e=>change(e.target.value)}><option value="">Select session</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.config.rail} · {s.config.source} · {s.id.slice(0,6)}</option>)}</select></label>
+ {id&&<><small>Session · {id}</small>
+ <div className="strip"><a download href={'/api/sessions/'+id+'/report?format=json'}>Export JSON</a>
+ <a download href={'/api/sessions/'+id+'/report?format=html'}>Export HTML</a></div></>}
  <details open={!id}><summary>New acquisition</summary>
  <label>Reviewed board<select value={board} onChange={e=>setBoard(e.target.value)}><option value="">Select board</option>{docs.filter(d=>d.board).map(d=><option key={d.id} value={d.id}>{d.filename} · {d.revision}</option>)}</select></label>
  <label>Power rail<select value={rail} onChange={e=>setRail(e.target.value)}>{rails.map(r=><option key={r}>{r}</option>)}</select></label>
@@ -66,7 +69,7 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  if(after&&e.cursor!==after+1)fail('Timeline gap at '+after)
  after=e.cursor;dirty=true
  if(e.data.rows)for(const row of e.data.rows)buffer.push({...row,cursor:e.cursor})
- else {log.push(e);if(!replay&&e.kind==='control')refresh().catch(e=>fail(message(e)))}
+ else {log.push(e);if(!replay&&['control','gap'].includes(e.kind))refresh().catch(e=>fail(message(e)))}
  }
  async function start(){
  try{
@@ -108,20 +111,21 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  <section>
  <div className="strip"><b>{config.rail} / {config.source.toUpperCase()}</b><span>{link} · {state.status}</span>
  <button disabled={!!replay||state.status==='stopped'} onClick={()=>act(running?'pause':state.status==='paused'?'resume':'start')}>{running?'Pause acquisition':state.status==='paused'?'Resume':'Start'}</button>
- <button disabled={!['running','paused'].includes(state.status)} onClick={()=>act('stop')}>Stop</button>
- <button onClick={()=>act('reset')}>Reset</button></div>
+ <button disabled={!!replay||!['running','paused'].includes(state.status)} onClick={()=>act('stop')}>Stop</button>
+ <button disabled={!!replay} onClick={()=>act('reset')}>Reset</button></div>
  <div className="strip">
- {config.source==='synthetic'&&<select aria-label="Scenario" value={state.scenario} onChange={e=>act('scenario',{scenario:e.target.value})}>{scenarios.map(s=><option key={s}>{s}</option>)}</select>}
+ {config.source==='synthetic'&&<select disabled={!!replay} aria-label="Scenario" value={state.scenario} onChange={e=>act('scenario',{scenario:e.target.value})}>{scenarios.map(s=><option key={s}>{s}</option>)}</select>}
+ {config.source==='synthetic'&&running&&!replay&&<button onClick={()=>act('scenario',{scenario:state.scenario==='normal'?'droop':'normal'})}>{state.scenario==='normal'?'Trigger droop':'Recover'}</button>}
  <button onClick={()=>{if(frozen){freeze(undefined);pick(undefined)}else freeze(points)}}>{frozen?'Jump to latest':'Freeze view'}</button>
  <select aria-label="Rendering FPS" value={fps} onChange={e=>frequency(+e.target.value)}>{[10,15,20,30].map(n=><option value={n} key={n}>{n} FPS</option>)}</select>
  <select aria-label="Replay speed" value={speed} onChange={e=>multiply(+e.target.value)}>{[.5,1,2,5,10].map(n=><option value={n} key={n}>{n}×</option>)}</select>
  <button onClick={()=>replay?play(undefined):act('replay')}>{replay?'Exit replay':'Replay'}</button>
  </div>
- {config.source==='manual'&&<form className="strip" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act('measurements',[{seq:(points.at(-1)?.seq||0)+1,timestamp:new Date().toISOString(),voltage:Number(f.get('v')),current:Number(f.get('a')),temperature:f.get('c')?Number(f.get('c')):null}])}}>
+ {config.source==='manual'&&!replay&&<form className="strip" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act('measurements',[{seq:(points.at(-1)?.seq||0)+1,timestamp:new Date().toISOString(),voltage:Number(f.get('v')),current:Number(f.get('a')),temperature:f.get('c')?Number(f.get('c')):null}])}}>
  <input name="v" placeholder="V" type="number" step="any" required/><input name="a" placeholder="A" type="number" step="any" required/><input name="c" placeholder="°C" type="number" step="any"/><button disabled={!running}>Sample</button></form>}
  {error&&<p role="alert">{error}</p>}
  <Scope selected={component?rules.checks.findIndex(c=>c.ref===component):-1} key={frozen?'held':'live'} rows={shown} rate={config.rate} freeze={()=>freeze(shown)} pick={p=>{pick(p);highlight(config.rail)}}/>
- <div className="strip"><strong>{last?.status||'Waiting'}</strong>{last?.quality} · {component||config.rail} · {last?.mv??'—'} mV · {last?.c?.toFixed(2)??'—'} °C</div>
+ <div className="strip"><strong className={last?.status}>{last?.status||'Waiting'}</strong>{last?.quality} · {component||config.rail} · {last?.mv??'—'} mV · {last?.c?.toFixed(2)??'—'} °C</div>
  </section>
  <aside>
  <Network session={session} selected={component} onSelect={highlight} point={last}/>
@@ -134,7 +138,8 @@ function Run({id,change,open}:{id:string,change:(v:string)=>void,open:(c:Citatio
  }catch(e){fail(message(e))}
  }}/>
  </aside>
- <footer><h3>Event timeline · {link} · {points.length} buffered</h3>
+ <footer><h3>Event timeline · {link} · {points.length} buffered · {state.gaps} missing · {state.duplicates} duplicate or late</h3>
+ {points.length>0&&<div>#{points.at(-1)?.cursor}　{points.at(-1)?.time.slice(11,23)}　{config.source} · sample #{points.at(-1)?.seq}　<b className={points.at(-1)?.status}>{points.at(-1)?.status}</b>　{points.at(-1)?.quality}</div>}
  {events.map(e=><div key={e.cursor}>#{e.cursor}　{e.received.slice(11,23)}　{e.kind}　{e.data.status||e.data.action||e.data.reason||JSON.stringify(e.data)}</div>)}</footer>
  </>
 }

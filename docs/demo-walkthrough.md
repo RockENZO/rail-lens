@@ -22,3 +22,14 @@ Download the linked PDF separately. In Sources upload it with the original HTTPS
 ## Use your own project
 
 Upload and approve an XML D/E export with clear pin functions and roles. Upload a PNG or JPEG under the same board revision. Choose both and Open pair. Use Locate with OCR or a configured visual provider, or draw manually. PCB photos can be inspected as images. No copper tracing is implied. Use Import CSV for BOM and measurements following the example headers. Accepted BOM roles are regulator, converter, load and other. Correct mismatches before import. Approve the relevant PDF and select a rail and sample before running checks.
+
+## Investigating an Intermittent Power Rail Failure
+
+1. Run `make demo` and open [Live Testing](http://127.0.0.1:8000/workbench/#live). Leave Offline demo selected. **Load live demo** loads the reviewed example board and page-one DEMO-A transcription. It creates a synthetic session. No hardware participates.
+2. Inspect U7 → VDD → U9 on the right. Click U9 to narrow the display to TMP116 V+ pin 2. The XML supplies topology. The simulator supplies the voltages. The design window is unknown.
+3. **Start** and observe three traces. Normal readings pass the direct load check. **Freeze view** holds the display while acquisition continues. Drag a frozen trace to pan. **Jump to latest** returns to acquisition.
+4. **Trigger droop**. Red markers show failed frames below the applicable minimum. After debounce the incident opens and an automatic investigation runs. **Inspect** freezes around its first failure. **Evidence** opens the exact source page. Return via **Live Testing**. The potential load is U9. Its failure has not been established.
+5. **Acknowledge**, then ask “Did temperature rise before the drop?” Expand Tool results to inspect arguments, measurements, review context and retrieval. **Pause auto AI** only affects automatic analysis. During a running job choose **Cancel AI** or type another question and **Redirect**. Offline jobs often finish too quickly for manual interruption. To see a real model request, set RAIL_LENS_CHAT_MODEL to an installed Ollama model before server startup, select local processing before creating a fresh session and repeat. Only the next-check choice uses this model. The provider line reports fallback.
+6. **Recover** restores normal input. Wait for RECOVERED and **Resolve**. Select intermittent for repeated faults or missing to see UNKNOWN. **Stop** acquisition. **Replay incident** starts just before its first event. **Exit replay** returns to the stored session. Export HTML for reading or JSON for the complete timeline. Both include only events committed at export start.
+
+![Live voltage droop and investigation](screens/live.png)
