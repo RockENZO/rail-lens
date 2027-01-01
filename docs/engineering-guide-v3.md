@@ -38,6 +38,8 @@ Search combines text matches and optional pgvector neighbors. In [Store.search](
 
 The deterministic tool trace contains arguments, outputs and durations. In local model mode the fixed plan always runs first. explore then lets the model request up to three more reads within 60 seconds. [tools.py](../backend/workbench/live/tools.py) defines each call as a typed variant. validate refuses unknown tools, extra or out-of-range arguments, and any component or node outside the reviewed snapshot. A refusal is recorded and uses up a step. A repeated call ends the loop. render turns each result into a fixed sentence, so the model decides what to look at and never writes a number or a citation. Free text from the model is dropped. digest withholds document text from the prompt because an uploaded page could contain instructions. LocalModel.advise then selects one follow-up check. A model outage leaves the same numeric verdict and the fixed evidence.
 
+An engineer can attach notes such as a load step or a supply change. schedule copies the current notes into the job, so a later edit cannot change what a finished investigation saw. They appear beside the findings as statements and reach the local model as unverified evidence. Limits, verdicts and fixed answers never read them.
+
 The first version constrained the model with one JSON grammar covering every tool. A 3B model then chose compare_sessions for every question. Native tool calling with the same model and questions fixed this, which is why select uses it. Only a run against a real model exposed the problem. For broader model and diagram concepts see the [visual learning guide](learning-guide-v3.md) and [Chinese edition](learning-guide-v3.zh-CN.md).
 
 ## 6. Interrupt safely

@@ -1,8 +1,14 @@
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from ...schemas import Identifier, Label, Model
 from ..contracts import Mode
@@ -22,6 +28,14 @@ Scenario = Literal[
     "out_of_order",
 ]
 Quality = Literal["valid", "missing", "invalid", "disconnected", "delayed", "out_of_order"]
+
+# PostgreSQL JSON cannot store NUL. Other control characters have no place in typed text.
+Prose = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=500, pattern=r"^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$"
+    ),
+]
 
 
 def now():
@@ -89,7 +103,9 @@ class Event(Model):
     board_id: Identifier
     cursor: int = Field(gt=0)
     received: AwareDatetime = Field(default_factory=now)
-    kind: Literal["samples", "control", "incident", "instruction", "investigation", "tool", "review", "gap"]
+    kind: Literal[
+        "samples", "control", "incident", "instruction", "investigation", "tool", "review", "gap", "note"
+    ]
     data: dict
 
     @model_validator(mode="after")
@@ -103,6 +119,7 @@ class Event(Model):
             "investigation": {"version", "through", "status", "question"},
             "tool": {"version", "tool", "arguments", "error"},
             "gap": set(),
+            "note": {"id", "action", "text"},
         }
         if required[self.kind].difference(self.data):
             raise ValueError("Incomplete event payload.")

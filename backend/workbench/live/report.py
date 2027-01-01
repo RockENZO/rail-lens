@@ -45,6 +45,13 @@ def waveform(window):
         <polyline points="{points}" stroke="#087869" fill="none" stroke-width="2"/></svg>'''
 
 
+def statements(title, notes):
+    if not notes:
+        return ""
+    items = "".join(f"<li>{escape(n['text'])}</li>" for n in notes)
+    return f"<p>{title} · stated by a person, not measured</p><ul>{items}</ul>"
+
+
 def human(s, events):
     state = s["state"]
     cfg = s["config"]
@@ -58,6 +65,7 @@ def human(s, events):
         Duplicate or late sequences {state["duplicates"]}.</p>"""
     yield " · ".join(f"{key} {value}" for key, value in state.get("totals", {}).items())
     yield waveform(state.get("window", []))
+    yield statements("Current engineer notes", state.get("notes"))
     yield "<h2>Configuration, approved limits and topology</h2>" + details(s)
     yield "<h2>Timeline in UTC</h2><p>Potential impacts and hypotheses require independent confirmation.</p>"
     for e in events:
@@ -73,6 +81,7 @@ def human(s, events):
             )
         yield f"<article>#{e['cursor']} · {e['received']} · <b>{e['kind']} {escape(title)}</b>"
         for key in [
+            "text",
             "component",
             "provider",
             "question",
@@ -84,6 +93,7 @@ def human(s, events):
         ]:
             if d.get(key):
                 yield f"<p>{key.replace('_', ' ')} · {escape(str(d[key]))}</p>"
+        yield statements("Engineer notes supplied to this investigation", d.get("notes"))
         yield details(e) + "</article>"
 
 

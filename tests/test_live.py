@@ -622,6 +622,69 @@ def test_slots_prefer_people_and_survive_cancellation():
     asyncio.run(scenario())
 
 
+def test_notes_reach_later_investigations(dsn):
+    text = "Load step to 200 mA <b>bench B</b>"
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        model = c.app.state.live.model = Scripted(
+            '{"tool":"finish"}', '{"tool":"finish"}', '{"tool":"finish"}'
+        )
+        path = faulted(c)
+
+        def ask():
+            c.post(path + "/ask", json={"question": "Why did VDD fail?"}).raise_for_status()
+            return wait_for(c, path, "completed")
+
+        before = ask()
+        assert before["notes"] == [] and "unverified_engineer_notes" not in model.briefs[0]
+        note = c.post(path + "/notes", json={"text": f"  {text}\n"}).raise_for_status().json()
+        note = note["state"]["notes"][0]
+        assert note["text"] == text
+    # Notes survive a restart.
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        c.app.state.live.model = model
+        after = ask()
+        assert after["version"] > before["version"] and after["notes"] == [note]
+        assert model.briefs[-1]["unverified_engineer_notes"] == [text]
+        # A statement changes neither the measured facts nor the rendered answers.
+        for key in ("verification_results", "answers", "supporting_evidence", "hypotheses"):
+            assert after[key] == before[key]
+        assert after["observed_facts"]["fail"] == before["observed_facts"]["fail"] == 2
+        c.post(f"{path}/notes/{note['id']}/withdraw").raise_for_status()
+        assert c.post(f"{path}/notes/{note['id']}/withdraw").status_code == 404
+        assert ask()["notes"] == []
+        events = c.get(path + "/measurements?only=note").json()
+        assert [e["data"]["action"] for e in events] == ["added", "withdrawn"]
+        finished = c.get(path + "/measurements?only=investigation").json()
+        assert any(e["data"].get("notes") == [note] for e in finished)
+        html = c.get(path + "/report?format=html").text
+        assert "<b>bench" not in html and "&lt;b&gt;bench B" in html
+
+
+def test_note_limits(dsn):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        path = create(c, setup_board(c), source="manual")
+        for text in ("", "  ", "x" * 501, "a\x00b", "\x1b[31m"):
+            assert c.post(path + "/notes", json={"text": text}).status_code == 422
+        # PostgreSQL JSON cannot store NUL. This used to fail as a server error.
+        assert c.post(path + "/ask", json={"question": "a\x00b"}).status_code == 422
+        for i in range(10):
+            c.post(path + "/notes", json={"text": f"Line one\nµ {i}"}).raise_for_status()
+        assert c.post(path + "/notes", json={"text": "more"}).status_code == 409
+        assert len(c.get(path).json()["state"]["notes"]) == 10
+
+
+def test_note_restarts_the_same_question(dsn):
+    with TestClient(create_workbench(dsn), base_url="http://localhost") as c:
+        c.app.state.live.model = Slow()
+        path = faulted(c)
+        body = {"question": "Why did VDD fail?"}
+        first = c.post(path + "/ask", json=body).raise_for_status().json()
+        assert c.post(path + "/ask", json=body).json()["version"] == first["version"]
+        c.post(path + "/notes", json={"text": "Load step"}).raise_for_status()
+        assert c.get(path).json()["state"]["active"]["version"] == first["version"]
+        assert c.post(path + "/ask", json=body).json()["version"] == first["version"] + 1
+
+
 class Scripted:
     """Provider double. Replays selections, including the malformed output a real model can produce."""
 

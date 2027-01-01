@@ -15,12 +15,15 @@ from ...schemas import Model
 from .agent import (
     Decision,
     LocalModel,
+    Note,
     Question,
     Slots,
+    annotate,
     decide,
     lookup,
     schedule,
     terminate,
+    withdraw,
 )
 from .contracts import Config, Event, Frame, Scenario, now
 from .journal import Journal
@@ -353,6 +356,18 @@ def mount(app, store, board):
         s = await hub.get(sid)
         async with s.lock:
             return await decide(s, body)
+
+    @app.post(path + "/notes")
+    async def note(sid: UUID, body: Note):
+        s = await hub.get(sid)
+        async with s.lock:
+            return await annotate(s, body.text)
+
+    @app.post(path + "/notes/{note_id}/withdraw")
+    async def remove(sid: UUID, note_id: UUID):
+        s = await hub.get(sid)
+        async with s.lock:
+            return await withdraw(s, str(note_id))
 
     @app.post(path + "/{action}")
     async def control(

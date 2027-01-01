@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Entry, Session } from './Live';
+import type { Entry, Note, Session } from './Live';
 import type { Citation } from '../api';
 type Incident = {
   id: string;
@@ -21,6 +21,7 @@ type Job = {
   status: string;
   provider: string;
   through: number;
+  notes?: Note[];
   measurement_window?: { start: string; end: string };
   answers?: string[];
   observed_facts?: { min_mv: number; max_mv: number; fail: number; unknown: number };
@@ -36,16 +37,18 @@ type Job = {
 type Props = {
   session: Session;
   events: Entry[];
-  act: (action: string, data: object) => void;
+  act: (action: string, data: object) => Promise<boolean>;
   open: (c: Citation) => void;
   inspect: (i: Incident) => void;
   replay: boolean;
 };
 export function Investigation({ session, events, act, open, inspect, replay }: Props) {
   const [q, ask] = useState('Why did ' + session.config.rail + ' fail?');
+  const [draft, write] = useState('');
   const [target, select] = useState('');
   const jobs = events.filter((e) => e.kind === 'investigation').map((e) => e.data as Job);
   const [view, show] = useState(0);
+  const notes = session.state.notes || [];
   const running = jobs[0]?.status === 'running';
   const job = jobs.find((j) => j.version === view && j.status !== 'running') || jobs[0];
   const past = jobs.filter((j) => j.status !== 'running' && j.version !== jobs[0]?.version);
@@ -84,6 +87,41 @@ export function Investigation({ session, events, act, open, inspect, replay }: P
           </button>
         </div>
       </form>
+      {!replay && (
+        <details>
+          <summary>Engineer notes · {notes.length}</summary>
+          <small>Test context for later investigations. Notes never change a measured result.</small>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              // A rejected note stays in the box.
+              if (await act('notes', { text: draft })) write((text) => (text === draft ? '' : text));
+            }}
+          >
+            <textarea
+              aria-label="Engineer note"
+              placeholder="Load step to 200 mA at 10:42, bench supply B"
+              maxLength={500}
+              value={draft}
+              onChange={(e) => write(e.target.value)}
+              rows={2}
+            />
+            <button disabled={!draft.trim() || notes.length >= 10}>Add note</button>
+          </form>
+          {notes.map((n) => (
+            <p key={n.id}>
+              {n.text}{' '}
+              <button
+                type="button"
+                aria-label={'Withdraw note ' + n.text}
+                onClick={() => act('notes/' + n.id + '/withdraw', {})}
+              >
+                Withdraw
+              </button>
+            </p>
+          ))}
+        </details>
+      )}
       {issue && (
         <>
           <h3>Incident · {issue.status}</h3>
@@ -155,6 +193,9 @@ export function Investigation({ session, events, act, open, inspect, replay }: P
               UTC
             </small>
           )}
+          {job.notes?.map((n) => (
+            <p key={n.id}>Engineer note, not measured · {n.text}</p>
+          ))}
           {job.observed_facts && (
             <>
               {job.answers?.map((a) => (

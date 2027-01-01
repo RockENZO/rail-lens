@@ -27,6 +27,7 @@ export type Session = Summary & {
     seq: number;
     scenario: string;
     automatic: boolean;
+    notes?: Note[];
     gaps: number;
     duplicates: number;
   };
@@ -38,6 +39,7 @@ export type Session = Summary & {
     edges: { source: string; target: string; pin: string }[];
   };
 };
+export type Note = { id: string; text: string; added: string };
 export type Entry = {
   kind: string;
   cursor: number;
@@ -48,6 +50,7 @@ export type Entry = {
     status?: string;
     reason?: string;
     tool?: string;
+    text?: string;
     error?: string | null;
     missing?: number;
     duplicates?: number;
@@ -319,7 +322,7 @@ function Run({
     const timer = setInterval(() => tick(Date.now()), 500);
     return () => clearInterval(timer);
   }, []);
-  const pending = useRef(Promise.resolve());
+  const pending = useRef(Promise.resolve(true));
   const update = (next: Session) =>
     set((prev) => (prev && prev.state.cursor > next.state.cursor ? prev : next));
   const refresh = () => api<Session>(base).then(update);
@@ -342,7 +345,7 @@ function Run({
       if (e.data.rows) for (const point of received(e.cursor, e.data.rows)) buffer.push(point);
       else {
         log.push(e);
-        if (live && !replay && ['control', 'gap'].includes(e.kind))
+        if (live && !replay && ['control', 'gap', 'note'].includes(e.kind))
           refresh().catch((e) => fail(message(e)));
       }
     }
@@ -353,7 +356,7 @@ function Run({
           if (history.length && history[0].cursor > 1) {
             const earlier = await api<Entry[]>(
               base +
-                '/measurements?latest=true&only=incident,review,investigation,instruction,gap&until=' +
+                '/measurements?latest=true&only=incident,review,investigation,instruction,gap,note&until=' +
                 (history[0].cursor - 1),
             );
             earlier.forEach((e) => log.push(e));
@@ -416,7 +419,7 @@ function Run({
     };
   }, [replay, fps]);
   function act(action: string, args: object = {}) {
-    pending.current = pending.current.then(async () => {
+    return (pending.current = pending.current.then(async () => {
       fail('');
       try {
         if (action === 'replay') play(await post(base + '/replay', { speed, ...args }));
@@ -433,10 +436,12 @@ function Run({
           await post(base + '/ask', args);
           await refresh();
         } else update(await post<Session>(base + '/' + action, args));
+        return true;
       } catch (e) {
         fail(message(e));
+        return false;
       }
-    });
+    }));
   }
   if (!session) return <p role="status">{error || 'Opening session…'}</p>;
   const { state, config, rules } = session;
