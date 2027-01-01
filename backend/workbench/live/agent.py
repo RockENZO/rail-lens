@@ -9,12 +9,13 @@ from itertools import count
 from threading import Event as Stop
 from time import perf_counter
 from typing import Literal, Protocol
+from uuid import uuid4
 
 import httpx2
 from pydantic import Field
 
 from ...schemas import Model
-from .contracts import now
+from .contracts import Prose, now
 from .tools import (
     Finish,
     Refused,
@@ -39,7 +40,7 @@ from .tools import (
 
 
 class Question(Model):
-    question: str = Field(min_length=1, max_length=500, pattern=r"\S")
+    question: Prose = Field(min_length=1)
     incident_id: str | None = Field(default=None, pattern="^[a-f0-9-]{36}$")
 
 
@@ -388,7 +389,7 @@ async def record(s, job, steps):
 
 
 def brief(s, job, data):
-    """Compact model input. Identifiers and numbers only, plus the engineer's question."""
+    """Compact model input. Identifiers and numbers, plus the engineer's question and notes."""
     incident = job["incident"]
     facts = data["observed_facts"]
     return {
@@ -402,6 +403,7 @@ def brief(s, job, data):
         },
         "observed": {k: facts[k] for k in ("count", "valid", "min_mv", "max_mv", "fail", "unknown")},
         "results": [],
+        **({"unverified_engineer_notes": [n["text"] for n in job["notes"]]} if job["notes"] else {}),
     }
 
 
@@ -520,6 +522,7 @@ async def schedule(s, question, incident=None, automatic=False, changed=None):
             and not active["automatic"]
             and active["question"] == question
             and active["incident_id"] == (incident and incident["id"])
+            and active.get("notes", []) == s.state.get("notes", [])
         ):
             return
         if automatic and not active["automatic"]:
@@ -553,6 +556,7 @@ async def schedule(s, question, incident=None, automatic=False, changed=None):
         "totals": s.state.get("totals", {}),
         "previous": s.state.get("last_analysis"),
         "model": s.config.mode,
+        "notes": s.state.get("notes", []),
         "changed_incidents": list(dict.fromkeys(changed or [])),
     }
     if not automatic:
@@ -566,7 +570,40 @@ class Decision(Model):
     action: Literal["acknowledge", "resolve", "suspect", "cancel", "auto_on", "auto_off"]
     incident_id: str | None = Field(default=None, pattern="^[a-f0-9-]{36}$")
     version: int | None = Field(default=None, gt=0)
-    note: str = Field(default="", max_length=500)
+    note: Prose = ""
+
+
+NOTES = 10
+
+
+class Note(Model):
+    text: Prose = Field(min_length=1)
+
+
+async def annotate(s, text):
+    """Attach test context. It reaches later investigations as a statement, never as a measurement."""
+    from fastapi import HTTPException
+
+    # Lock held by caller.
+    notes = s.state.get("notes", [])
+    if len(notes) >= NOTES:
+        raise HTTPException(409, f"A session holds {NOTES} notes. Withdraw one first.")
+    note = {"id": str(uuid4()), "text": text, "added": now().isoformat()}
+    await s.save([("note", dict(note, action="added"))], notes=[*notes, note])
+    return s.public()
+
+
+async def withdraw(s, note_id):
+    """Stop using a note. The journal and finished investigations keep it."""
+    from fastapi import HTTPException
+
+    # Lock held by caller.
+    notes = s.state.get("notes", [])
+    note = next((n for n in notes if n["id"] == note_id), None)
+    if not note:
+        raise HTTPException(404, "Unknown or withdrawn note.")
+    await s.save([("note", dict(note, action="withdrawn"))], notes=[n for n in notes if n is not note])
+    return s.public()
 
 
 async def terminate(s, status):

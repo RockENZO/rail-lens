@@ -57,9 +57,17 @@ test('live acquisition, freeze, resume cursor, controls and replay', async ({ pa
     await click('Live Testing');
     await click('Acknowledge');
     await expect(page.locator('.live aside').last()).toContainText('ACKNOWLEDGED');
+    await page.getByText(/^Engineer notes/).click();
+    await page.getByLabel('Engineer note', { exact: true }).fill('Load step to 200 mA');
+    await click('Add note');
+    await expect(page.getByText('Engineer notes · 1')).toBeVisible();
     await page.getByLabel('Live question').fill('Did temperature rise before the drop?');
     await click('Ask');
     await expect(page.locator('.finding')).toContainText('compare_windows');
+    await expect(page.locator('.finding')).toContainText('not measured · Load step to 200 mA');
+    await click('Withdraw note Load step to 200 mA');
+    await expect(page.getByText('Engineer notes · 0')).toBeVisible();
+    await expect(page.locator('.finding')).toContainText('Load step to 200 mA');
     await click('Pause auto AI');
     await click('Recover');
     await click('Resolve');
